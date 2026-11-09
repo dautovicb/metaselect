@@ -95,15 +95,15 @@ Unlike ordinary features, which describe individual observations, meta-features 
 
 MetaSelect uses statistical and structural characteristics that can be extracted without training the full portfolio of candidate algorithms.
 
-The initial meta-feature set is organized into four categories.
+The initial meta-feature set is organized into five categories.
 
 | Category            | Examples                                                            |
 | ------------------- | ------------------------------------------------------------------- |
 | General             | Number of samples, features, classes, dimensionality ratio          |
-| Feature composition | Numerical/categorical feature ratios                                |
-| Data quality        | Missing-value ratio, features containing missing values             |
+| Feature composition | Numerical feature ratio                                |
+| Data quality        | Missing-value ratio, fraction of features containing missing values             |
 | Target distribution | Class entropy, majority/minority class proportions, imbalance ratio |
-| Statistical         | Feature standard deviation, skewness, numerical correlations        |
+| Statistical         | Skewness, numerical correlations        |
 
 These characteristics form a numerical representation of each dataset.
 
@@ -329,3 +329,59 @@ Presents a reproducible framework for comparing AutoML systems, emphasizing fair
 
 - [OpenML](https://www.openml.org/) — Machine learning datasets, tasks, and experimental results
 - [OpenML-CC18](https://www.openml.org/s/99) — Curated classification benchmark suite
+
+## Current Collection Pipeline
+
+Run `.venv/bin/python -m src.collect_datasets --limit 10` for a pilot or use
+`--limit 72` to request the full suite. Tasks are attempted in ascending ID order;
+the default ten-task sample is for development, not a representative research sample.
+
+Extraction schema version 2 separates predictive inputs from provenance:
+
+| Output | Contents |
+| --- | --- |
+| `meta_features.csv` | `task_id`, `split_id`, and the explicit `FEATURE_COLUMNS` predictor allowlist |
+| `dataset_summary.csv` | Source IDs, name, version, target, checksum, categorical overrides, counts, and split audit information |
+| `run_metadata.json` | Suite, software versions, seeds, extraction settings, and collection outcomes |
+| `splits/task_<id>.json` | Exact positional training/test indices and split settings |
+| `failed_datasets.csv` | Failed tasks, stages, and reasons |
+
+IDs are join/grouping keys, never predictors. Select model inputs using
+`FEATURE_COLUMNS` from `src.meta_features`, not all numeric CSV columns.
+Dataset URLs can be reconstructed from dataset IDs. Checksums are recorded as
+reported by OpenML; they are not independently verified or a near-duplicate detector.
+
+The compact feature set keeps dataset size, class count, numeric ratio,
+dimensionality ratio, missing-cell ratio, fraction of columns with missing values,
+maximum per-column missing ratio, class proportions, imbalance, class entropy,
+absolute skewness, and absolute correlation. Numeric/categorical counts and the
+complementary categorical ratio are omitted as redundant. Mean numeric standard
+deviation is omitted because it depends on measurement units across datasets.
+Missingness amount and spread are retained because they describe different patterns.
+Infinite numeric values count as missing.
+
+Undefined skewness and correlation are stored as missing CSV values, not zero.
+Future meta-model pipelines must fit any imputation on meta-training datasets only,
+with an explicit policy for entirely missing columns. Compare feature subsets using
+grouped validation within meta-training data before evaluating held-out datasets.
+
+The extractor accepts `categorical_columns` to override numeric dtype inference.
+Collection uses OpenML's categorical indicators. The future CSV interface must allow
+users to declare integer-coded categorical columns using the same mechanism.
+
+The current protocol uses a seeded 80/20 stratified holdout, not official OpenML
+splits. If stratification is impossible, a recorded seeded shuffle fallback is used;
+a partition missing any target class in training is rejected. Features describe only
+the saved training partition. Future benchmarking must use these same partitions,
+fit preprocessing on training data only, and record missing evaluation classes where
+relevant to interpretation of macro-F1. A switch to cross-validation requires matching
+features and scores to the corresponding training partitions.
+
+Algorithm benchmarking and meta-model training are not implemented yet. The next
+output should record `task_id`, `split_id`, algorithm/configuration identity, macro-F1,
+training time, and failure status. Join it to features on the task and split keys.
+Group meta-level evaluation by original dataset and review related dataset families
+(such as the `mfeat-*` records) before partitioning; different IDs alone do not establish
+independence. Multiple algorithm observations do not increase the number of independent
+datasets. Preserve each collection's outputs together in a separate output directory
+when retaining multiple runs, since the collector overwrites a directory's CSVs.

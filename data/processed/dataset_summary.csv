@@ -1,0 +1,11 @@
+task_id,split_id,dataset_id,dataset_name,dataset_version,target_name,dataset_md5,total_n_samples,total_n_features,total_n_classes,train_rows,test_rows,split_strategy,split_fallback_reason,split_file,categorical_columns
+3,holdout_0,3,kr-vs-kp,1,class,ad6eb32b7492524d4382a40e23cdbb8e,3196,36,2,2556,640,stratified_shuffle,,splits/task_3.json,"[""bkblk"", ""bknwy"", ""bkon8"", ""bkona"", ""bkspr"", ""bkxbq"", ""bkxcr"", ""bkxwp"", ""blxwp"", ""bxqsq"", ""cntxt"", ""dsopp"", ""dwipd"", ""hdchk"", ""katri"", ""mulch"", ""qxmsq"", ""r2ar8"", ""reskd"", ""reskr"", ""rimmx"", ""rkxwp"", ""rxmsq"", ""simpl"", ""skach"", ""skewr"", ""skrxp"", ""spcop"", ""stlmt"", ""thrsk"", ""wkcti"", ""wkna8"", ""wknck"", ""wkovl"", ""wkpos"", ""wtoeg""]"
+6,holdout_0,6,letter,1,class,9d8a79dccd72f429b67b88387e994db8,20000,16,26,16000,4000,stratified_shuffle,,splits/task_6.json,[]
+11,holdout_0,11,balance-scale,1,class,76938608d472f620c170cef9c8c1fa65,625,4,3,500,125,stratified_shuffle,,splits/task_11.json,[]
+12,holdout_0,12,mfeat-factors,1,class,2c55b6bb1ad6eaad86d6e6bc0a1d4e1b,2000,216,10,1600,400,stratified_shuffle,,splits/task_12.json,[]
+14,holdout_0,14,mfeat-fourier,1,class,498da46a7c832efe8914bf52abdfb87b,2000,76,10,1600,400,stratified_shuffle,,splits/task_14.json,[]
+15,holdout_0,15,breast-w,1,Class,88633c065209e7a57323d3d7f2d00546,699,9,2,559,140,stratified_shuffle,,splits/task_15.json,[]
+16,holdout_0,16,mfeat-karhunen,1,class,76cd333768169bd895e87f3f90a07d2c,2000,64,10,1600,400,stratified_shuffle,,splits/task_16.json,[]
+18,holdout_0,18,mfeat-morphological,1,class,5600bd857927b893e2e4430240b2e74a,2000,6,10,1600,400,stratified_shuffle,,splits/task_18.json,[]
+22,holdout_0,22,mfeat-zernike,1,class,590fe11f6c0eeacd456609f22c4eaf6d,2000,47,10,1600,400,stratified_shuffle,,splits/task_22.json,[]
+23,holdout_0,23,cmc,1,Contraceptive_method_used,3149646ecff276abac3e892d1556655f,1473,9,3,1178,295,stratified_shuffle,,splits/task_23.json,"[""Wifes_education"", ""Husbands_education"", ""Wifes_religion"", ""Wifes_now_working%3F"", ""Husbands_occupation"", ""Standard-of-living_index"", ""Media_exposure""]"
