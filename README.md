@@ -1,0 +1,331 @@
+# MetaSelect
+
+### Meta-Learning for Automatic Classification Algorithm Selection
+
+MetaSelect is a machine learning research project that investigates whether the performance of classification algorithms can be predicted from the statistical characteristics of a dataset.
+
+The project explores **meta-learning for algorithm selection**: learning from previous machine learning experiments to recommend suitable algorithms for previously unseen datasets, without requiring exhaustive evaluation of every candidate.
+
+Rather than solving a single classification problem, MetaSelect attempts to learn **which classification algorithms are most likely to solve a given problem effectively**.
+
+## 1. Motivation
+
+Selecting an appropriate machine learning algorithm is a fundamental part of building a predictive system.
+
+Given a new classification dataset, practitioners typically evaluate multiple algorithms using cross-validation, compare their predictive performance, and select the most promising candidate. Although effective, this process can become computationally expensive, particularly when many algorithms, datasets, or hyperparameter configurations are involved.
+
+Furthermore, no single algorithm consistently outperforms every other algorithm across all classification problems. Differences in dataset size, dimensionality, feature distributions, missing values, class imbalance, and other characteristics can affect the relative performance of learning algorithms.
+
+MetaSelect investigates whether information from previous experiments can be used to make algorithm selection more efficient.
+
+The central research question is:
+
+> **Can a meta-learning model recommend high-performing classification algorithms for unseen datasets while reducing the computational cost of algorithm selection?**
+
+The goal is not necessarily to identify the absolute best algorithm every time. Instead, the project investigates whether competitive predictive performance can be achieved at a substantially lower selection cost.
+
+## 2. Project Scope
+
+MetaSelect focuses on **supervised classification problems involving tabular datasets**, including binary and multiclass classification.
+
+The system takes a dataset as input, analyzes its statistical properties, and produces a ranking of candidate classification algorithms.
+
+The initial candidate algorithm portfolio consists of:
+
+| Algorithm                 | Learning approach         |
+| ------------------------- | ------------------------- |
+| Logistic Regression       | Linear classification     |
+| K-Nearest Neighbors (KNN) | Instance-based learning   |
+| Decision Tree             | Tree-based classification |
+| Random Forest             | Bagging ensemble          |
+| XGBoost                   | Gradient-boosted trees    |
+
+This portfolio represents several different learning strategies while remaining computationally manageable for systematic benchmarking.
+
+MetaSelect does not initially target regression, clustering, computer vision, natural language processing, or automated neural architecture search.
+
+It also does not attempt to reproduce a complete AutoML framework. Its scope is specifically **algorithm recommendation and ranking**, rather than full pipeline optimization or unrestricted hyperparameter search.
+
+## 3. Meta-Learning Approach
+
+Traditional supervised learning involves training a model to map input features to target predictions.
+
+Meta-learning operates at a higher level: it uses information about previous learning tasks to improve decisions on new tasks.
+
+In MetaSelect, each original classification dataset is treated as a learning task.
+
+The system uses two levels of learning:
+
+**Base level — Algorithm benchmarking**
+
+Several classification algorithms are trained and evaluated on a collection of datasets. Their predictive performance and computational requirements are recorded.
+
+**Meta level — Algorithm recommendation**
+
+A separate supervised-learning model is trained using dataset characteristics and historical algorithm performance. This model learns to estimate which algorithms are likely to perform well on a new dataset.
+
+Once trained, the meta-model can generate recommendations for new datasets without exhaustively benchmarking the entire candidate portfolio.
+
+## 4. Dataset Collection
+
+The primary data source is **OpenML-CC18**, a curated benchmark suite of 72 classification tasks available through [OpenML](https://www.openml.org/s/99).
+
+OpenML provides a platform for sharing machine learning datasets, tasks, experimental configurations, and results.
+
+OpenML-CC18 was designed to support reproducible comparisons between machine learning algorithms on diverse classification problems.
+
+The project uses OpenML task identifiers to retrieve datasets and preserve their provenance.
+
+Each task contributes information about:
+
+- Dataset characteristics and statistical properties
+- Candidate algorithm performance
+- Computational cost of training and evaluation
+- Experimental configuration and data partitions
+
+The initial data collection is based on OpenML-CC18. Additional classification datasets may be considered to improve the diversity and statistical power of the meta-learning experiments.
+
+Dataset licenses, provenance, suitability, and potential duplication are considered when constructing the benchmark collection.
+
+## 5. Meta-Feature Extraction
+
+Meta-features are measurable characteristics that summarize an entire dataset.
+
+Unlike ordinary features, which describe individual observations, meta-features describe the learning problem itself.
+
+MetaSelect uses statistical and structural characteristics that can be extracted without training the full portfolio of candidate algorithms.
+
+The initial meta-feature set is organized into four categories.
+
+| Category            | Examples                                                            |
+| ------------------- | ------------------------------------------------------------------- |
+| General             | Number of samples, features, classes, dimensionality ratio          |
+| Feature composition | Numerical/categorical feature ratios                                |
+| Data quality        | Missing-value ratio, features containing missing values             |
+| Target distribution | Class entropy, majority/minority class proportions, imbalance ratio |
+| Statistical         | Feature standard deviation, skewness, numerical correlations        |
+
+These characteristics form a numerical representation of each dataset.
+
+The choice of meta-features is an experimental design decision. Not every statistical property is necessarily informative for algorithm selection, and irrelevant or redundant features may reduce generalization.
+
+MetaSelect therefore treats meta-feature design as an important part of the research methodology.
+
+**Data leakage prevention:** All meta-features are calculated exclusively from the appropriate training partitions. Held-out evaluation data must not influence the characteristics provided to the recommendation model.
+
+## 6. Base Algorithm Benchmarking
+
+A meta-learning model requires historical evidence of how different algorithms perform on different datasets.
+
+To generate this evidence, each candidate classification algorithm is evaluated on the benchmark datasets under a controlled experimental protocol.
+
+The benchmarking procedure standardizes:
+
+- Data partitioning and cross-validation
+- Preprocessing and missing-value handling
+- Categorical feature encoding and numerical scaling
+- Evaluation metrics
+- Random seeds
+- Hyperparameter configurations
+- Computational resource limits
+
+Preprocessing is fitted exclusively on the relevant training folds to prevent information leakage.
+
+For each dataset-algorithm combination, the benchmark records predictive performance, training time, and any evaluation failures.
+
+**Macro-averaged F1** is the primary predictive performance metric. It supports binary and multiclass classification and gives equal importance to each class, although it remains sensitive to uncertainty on small classes.
+
+Training time and other computational costs are recorded separately.
+
+The resulting benchmark data provides empirical performance estimates for the candidate algorithms.
+
+## 7. Meta-Dataset Construction
+
+The meta-dataset combines dataset characteristics with historical benchmarking results.
+
+Two representations are considered.
+
+### Algorithm Selection as Classification
+
+In the simplest formulation, each dataset is represented by its meta-features and labeled with the highest-performing candidate algorithm.
+
+
+This formulation is straightforward, but it discards information about the performance differences between algorithms.
+
+For example, two algorithms may achieve nearly identical F1 scores, even though only one receives the winning label.
+
+### Algorithm Performance Prediction
+
+A richer formulation uses observations consisting of a dataset, a candidate algorithm, and its measured performance.
+
+The estimated performances can then be used to rank candidate algorithms.
+
+**MetaSelect adopts performance prediction and algorithm ranking as its primary research direction**, while retaining direct winner classification as a simpler comparison.
+
+This preserves more information from the benchmarking experiments and makes it possible to evaluate recommendation quality beyond exact winner prediction.
+
+## 8. Meta-Models and Baselines
+
+The project compares multiple supervised-learning approaches under the same evaluation protocol.
+
+| Method                   | Role                              |
+| ------------------------ | --------------------------------- |
+| Single Best Algorithm    | Non-meta-learning baseline        |
+| Dummy Classifier         | Simple winner-prediction baseline |
+| Random Forest Classifier | Classical meta-learning baseline  |
+| XGBoost Regressor        | Algorithm performance prediction  |
+| XGBoost Ranker           | Learning-to-rank approach         |
+
+The **Single Best Algorithm** baseline recommends the candidate with the highest average performance across the meta-training datasets, regardless of the characteristics of the new dataset.
+
+This provides an important reference point: a complex recommendation model is only useful if it improves upon simpler strategies.
+
+Random Forest and XGBoost allow the project to investigate tree-based supervised learning for meta-feature analysis and algorithm recommendation.
+
+Learning-to-rank provides an additional formulation in which the objective is to order algorithms by expected suitability rather than simply assign a winning class.
+
+The comparison examines predictive performance, generalization, ranking quality, and computational cost.
+
+## 9. Experimental Protocol
+
+A central requirement is that MetaSelect must generalize to **entirely unseen datasets**, rather than simply recognizing datasets involved in meta-model training.
+
+The experimental methodology therefore separates two levels of evaluation.
+
+### Base-Level Evaluation
+
+Within each original classification dataset, candidate algorithms are evaluated using reproducible training and validation partitions.
+
+Meta-features are computed from training data only.
+
+Algorithm scores are estimated using the same evaluation partitions and metric definitions to make comparisons meaningful.
+
+OpenML provides standardized task splits, which can be used for reproducible benchmarking. Any alternative partitioning strategy must be documented and applied consistently.
+
+### Meta-Level Evaluation
+
+The meta-dataset is partitioned by original dataset or task identity.
+
+All observations originating from the same original dataset are assigned to the same meta-level partition.
+
+This prevents different observations from the same task appearing in both meta-training and meta-testing data.
+
+Model selection and hyperparameter tuning use only meta-training and validation data, while final evaluation uses held-out datasets.
+
+Closely related or duplicated source datasets must also be considered to avoid overly optimistic estimates of generalization.
+
+These controls are necessary to evaluate whether the learned relationships transfer to genuinely new classification problems.
+
+## 10. Evaluation Metrics
+
+The research distinguishes between correctly predicting a winning algorithm and recommending an algorithm that performs competitively.
+
+A recommendation can be practically useful even when it does not exactly match the highest-performing candidate.
+
+MetaSelect evaluates several complementary outcomes.
+
+### Recommendation Quality
+
+**Macro-F1 and confusion matrix**
+
+Measure the ability of winner-classification models to identify the best-performing algorithm and reveal systematic prediction errors.
+
+**Top-k accuracy**
+
+Measures whether the observed best algorithm appears among the first (k) recommendations.
+
+**Ranking quality**
+
+Ranking-aware metrics, such as normalized discounted cumulative gain (NDCG), measure how effectively a model orders candidates when using algorithm performance as relevance.
+
+### Predictive Performance Regret
+
+Performance regret measures the difference between the best observed candidate performance and the performance obtained by following the recommendation.
+
+Lower regret indicates better recommendations.
+
+A regret of zero means the selected algorithm matches the best observed performance for that dataset.
+
+
+## 11. Interactive Demonstrator
+
+MetaSelect includes an interactive demonstrator for automated classification algorithm selection. Users can upload a tabular dataset and receive a ranking of candidate algorithms based on their statistical characteristics.
+
+The application is intended to provide:
+
+- CSV dataset upload
+- Selection of the target variable
+- Basic dataset analysis
+- Automatic meta-feature extraction
+- Ranked classification algorithm recommendations
+- Predicted performance estimates, where supported
+- Relevant runtime or computational-cost information
+
+The application is planned as a Python-based interactive interface, with Streamlit as the preferred implementation framework.
+
+The demonstrator illustrates the research methodology and is not intended to replace established production AutoML systems.
+
+Recommendations are estimates based on historical benchmarking data, not guarantees of performance.
+
+## 12. Reproducibility and Research Outputs
+
+Reproducibility is a central objective of MetaSelect.
+
+The project is structured to preserve the information needed to understand, inspect, and reproduce the experimental results.
+
+Its intended research outputs include:
+
+- Scripts for dataset acquisition and preprocessing
+- Extracted meta-features and dataset metadata
+- Base-algorithm benchmarking results
+- Training and evaluation partition definitions
+- Trained meta-models and their configurations
+- Model comparison results and visualizations
+- Computational-cost and regret analysis
+- An interactive algorithm recommendation demonstrator
+- A research report describing methodology, findings, and limitations
+
+Experimental configurations, library versions, random seeds, and dataset identifiers are documented to make the results traceable.
+
+Any excluded datasets, failed algorithm runs, or other experimental limitations are recorded rather than silently omitted.
+
+## 13. Research Background and References
+
+MetaSelect builds on research in meta-learning, algorithm selection, automated machine learning, and reproducible benchmarking.
+
+The following publications provide the primary theoretical and methodological background.
+
+**[1] Vanschoren, J. — Meta-Learning: A Survey (2018).**
+
+A broad introduction to learning from previous machine learning tasks, including dataset characterization, meta-data, and approaches to transferring experience across learning problems.
+
+[https://arxiv.org/abs/1810.03548](https://arxiv.org/abs/1810.03548)
+
+**[2] Brazdil, P. B., Soares, C., & Costa, J. P. — Ranking Learning Algorithms: Using IBL and Meta-Learning on Accuracy and Time Results (2003).**
+
+An influential study of ranking learning algorithms using meta-learning, taking both predictive accuracy and execution time into consideration.
+
+[https://doi.org/10.1023/A:1021713901879](https://doi.org/10.1023/A:1021713901879)
+
+**[3] Bischl, B., et al. — ASlib: A Benchmark Library for Algorithm Selection (2016).**
+
+Introduces a standardized benchmark framework for algorithm selection and provides a methodological foundation for evaluating algorithm-selection systems.
+
+[https://arxiv.org/abs/1506.02465](https://arxiv.org/abs/1506.02465)
+
+**[4] Feurer, M., et al. — Auto-Sklearn 2.0: Hands-free AutoML via Meta-Learning (2022).**
+
+Investigates meta-learning, portfolio selection, and efficient computational budget allocation in automated machine learning.
+
+[https://www.jmlr.org/papers/v23/21-0992.html](https://www.jmlr.org/papers/v23/21-0992.html)
+
+**[5] Gijsbers, P., et al. — AMLB: an AutoML Benchmark (2024).**
+
+Presents a reproducible framework for comparing AutoML systems, emphasizing fair evaluation, computational cost, and the limitations of benchmarking studies.
+
+[https://www.jmlr.org/papers/v25/22-0493.html](https://www.jmlr.org/papers/v25/22-0493.html)
+
+### Additional Resources
+
+- [OpenML](https://www.openml.org/) — Machine learning datasets, tasks, and experimental results
+- [OpenML-CC18](https://www.openml.org/s/99) — Curated classification benchmark suite
