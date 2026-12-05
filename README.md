@@ -377,11 +377,48 @@ fit preprocessing on training data only, and record missing evaluation classes w
 relevant to interpretation of macro-F1. A switch to cross-validation requires matching
 features and scores to the corresponding training partitions.
 
-Algorithm benchmarking and meta-model training are not implemented yet. The next
-output should record `task_id`, `split_id`, algorithm/configuration identity, macro-F1,
-training time, and failure status. Join it to features on the task and split keys.
+The next step is to save each model's score, settings, and training time.
+If a run fails, save the reason. Use the task and split IDs to match each
+result to the right dataset and training rows.
 Group meta-level evaluation by original dataset and review related dataset families
 (such as the `mfeat-*` records) before partitioning; different IDs alone do not establish
 independence. Multiple algorithm observations do not increase the number of independent
 datasets. Preserve each collection's outputs together in a separate output directory
 when retaining multiple runs, since the collector overwrites a directory's CSVs.
+
+## Train and compare five models
+
+Suppose we want to predict whether a customer will cancel. We can try five models
+on the same customers and see which one does best. Over many datasets, those
+scores will help MetaSelect learn which model to try first on a new dataset.
+
+### Try one model
+
+Each training row below is a customer. Age and job are the inputs. The answer
+is “yes” if the customer cancelled. Job codes 1 and 2 stand for different jobs.
+
+```python
+import pandas as pd
+from src.pipelines import build_pipeline
+
+train = pd.DataFrame({"age": [20, 25, 30, 35, 40], "job": [1, 2, 1, 2, 1]})
+answers = ["no", "yes", "no", "yes", "no"]
+test = pd.DataFrame({"age": [None], "job": [99]})
+
+model = build_pipeline("knn", categorical_columns=["job"])
+model.fit(train, answers)
+print(model.predict(test)[0])  # no: three of the five neighbors stayed
+```
+
+The test customer has no age. The model uses 30, the middle age from training.
+Job 99 is new, so both “is this job 1?” and “is this job 2?” get a zero.
+The customer still gets a prediction.
+
+### Compare the models
+
+Logistic Regression, KNN, Decision Tree, Random Forest, and XGBoost all use the
+same two calls. Train each one with `fit()` on the same training rows. Then use
+`predict()` on the same test rows and compare the guesses with the real answers.
+Call `resolved_config()` to see the settings used for each model.
+
+[Model code](src/pipelines/algorithms) · [Tests](tests/test_pipelines.py)
