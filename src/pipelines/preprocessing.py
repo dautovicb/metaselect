@@ -1,4 +1,5 @@
 import numpy as np
+import pandas as pd
 from sklearn.compose import ColumnTransformer
 from sklearn.impute import SimpleImputer
 from sklearn.pipeline import Pipeline, make_pipeline
@@ -7,11 +8,18 @@ from sklearn.preprocessing import FunctionTransformer, OneHotEncoder, StandardSc
 from ..columns import finite_numbers, split_columns
 
 
+def category_token(value):
+    if pd.isna(value):
+        return "M"
+    # a missing job can make pandas store code 1 as 1.0. both mean the same job.
+    if isinstance(value, (float, np.floating)) and value.is_integer():
+        value = int(value)
+    return "V" + str(value)
+
+
 def category_tokens(frame):
-    # a missing cell, a real empty string, and a survey answer containing the
-    # marker letter can look alike. prefixing real text keeps all three distinct.
-    # these strings are temporary names used to build the yes/no columns below.
-    return ("V" + frame.astype("string")).fillna("M")
+    # plain objects let us handle missing cells in pandas categorical columns too.
+    return frame.astype(object).map(category_token)
 
 
 def preprocessing(frame, categorical_columns, scale):

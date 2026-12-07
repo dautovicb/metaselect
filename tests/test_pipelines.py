@@ -127,3 +127,12 @@ def test_rejects_unknown_column_and_algorithm(mixed):
         build_pipeline("knn", categorical_columns=["absent"]).fit(train, [0, 1] * 3)
     with pytest.raises(ValueError, match="Unknown algorithm"):
         build_pipeline("unknown")
+
+
+def test_integer_job_codes_still_match_when_test_rows_have_a_missing_job():
+    train = pd.DataFrame({"job": [1, 2]})
+    test = pd.DataFrame({"job": [1, 2, None]})
+    model = build_pipeline("decision_tree", categorical_columns=["job"]).fit(train, ["a", "b"])
+
+    encoded = model.pipeline_["preprocess"].transform(test)
+    np.testing.assert_array_equal(encoded, [[1, 0], [0, 1], [0, 0]])
