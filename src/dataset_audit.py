@@ -1,0 +1,116 @@
+import json
+
+def audit_class_distribution(inventory, meta_features):
+    """Inspect and flag training class distributions."""
+
+    class_columns = [
+        "task_id",
+        "split_id",
+        "n_classes",
+        "majority_class_ratio",
+        "minority_class_ratio",
+        "imbalance_ratio",
+        "class_entropy"
+    ]
+
+    inventory = inventory.merge(
+        meta_features[class_columns],
+        on=["task_id", "split_id"],
+        how="left",
+        validate="one_to_one"
+    )
+
+    inventory["class_imbalance_flag"] = "not_available"
+
+    ratio = inventory["imbalance_ratio"]
+
+    inventory.loc[
+        ratio < 3,
+        "class_imbalance_flag"
+    ] = "low"
+
+    inventory.loc[
+        (ratio >= 3) & (ratio < 10),
+        "class_imbalance_flag"
+    ] = "moderate"
+
+    inventory.loc[
+        ratio >= 10,
+        "class_imbalance_flag"
+    ] = "high"
+
+    return inventory
+
+def validate_partitions(inventory, data_dir):
+    """Validate saved training and testing partitions."""
+
+    inventory["partition_status"] = "not_available"
+    inventory["partition_issues"] = ""
+
+    for index, row in inventory.iterrows():
+
+        if row["collection_status"] != "collected":
+            continue
+
+        issues = []
+
+        try:
+            split_path = data_dir / row["split_file"]
+
+            with open(split_path, encoding="utf-8") as file:
+                split = json.load(file)
+
+            train = split["train_positions"]
+            test = split["test_positions"]
+
+            total_samples = int(row["total_n_samples"])
+
+            train_set = set(train)
+            test_set = set(test)
+
+            if any(type(i) is not int for i in train + test):
+                issues.append("Non-integer row positions")
+
+            if train_set.intersection(test_set):
+                issues.append("Train/test overlap")
+
+            if len(train) != len(train_set):
+                issues.append("Duplicate training indices")
+
+            if len(test) != len(test_set):
+                issues.append("Duplicate testing indices")
+
+            if train_set.union(test_set) != set(range(total_samples)):
+                issues.append("Incomplete or invalid row coverage")
+
+            if len(train) != int(row["train_rows"]):
+                issues.append("Training size mismatch")
+
+            if len(test) != int(row["test_rows"]):
+                issues.append("Testing size mismatch")
+
+            expected_test_rows = (total_samples + 4) // 5
+
+            if len(test) != expected_test_rows:
+                issues.append("Unexpected test partition size")
+
+            if split["task_id"] != row["task_id"]:
+                issues.append("Task ID mismatch")
+
+            if split["dataset_id"] != row["dataset_id"]:
+                issues.append("Dataset ID mismatch")
+
+            if split["split_id"] != row["split_id"]:
+                issues.append("Split ID mismatch")
+
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            issues.append(str(error))
+
+        if issues:
+            inventory.at[index, "partition_status"] = "invalid"
+        else:
+            inventory.at[index, "partition_status"] = "valid"
+
+        inventory.at[index, "partition_issues"] = "; ".join(issues)
+
+    return inventory
