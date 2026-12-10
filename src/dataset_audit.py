@@ -26,7 +26,12 @@ def audit_class_distribution(inventory, meta_features):
     ratio = inventory["imbalance_ratio"]
 
     inventory.loc[
-        ratio < 3,
+        ratio < 1,
+        "class_imbalance_flag"
+    ] = "invalid"
+
+    inventory.loc[
+        (ratio >= 1) & (ratio < 3),
         "class_imbalance_flag"
     ] = "low"
 
@@ -260,6 +265,9 @@ def assess_task_usability(inventory):
 
             if row["total_n_features"] < 1:
                 reasons.append("No input features")
+
+            if row.get("categorical_declaration_status") == "not_verified":
+                reasons.append("Categorical declarations could not be verified")
 
             if row["n_classes"] < 2:
                 reasons.append("Fewer than two training classes")

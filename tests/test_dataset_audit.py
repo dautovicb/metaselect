@@ -1,5 +1,6 @@
 import json
 import pandas as pd
+import pytest
 
 from src.dataset_audit import (
     audit_class_distribution,
@@ -11,18 +12,18 @@ from src.dataset_audit import (
 
 def test_class_imbalance_flags():
     inventory = pd.DataFrame({
-        "task_id": [1, 2, 3],
-        "split_id": ["holdout_0"] * 3
+        "task_id": [1, 2, 3, 4, 5],
+        "split_id": ["holdout_0"] * 5
     })
 
     meta_features = pd.DataFrame({
-        "task_id": [1, 2, 3],
-        "split_id": ["holdout_0"] * 3,
-        "n_classes": [2, 2, 2],
-        "majority_class_ratio": [0.5, 0.8, 0.95],
-        "minority_class_ratio": [0.5, 0.2, 0.05],
-        "imbalance_ratio": [1, 4, 19],
-        "class_entropy": [1.0, 0.72, 0.29]
+        "task_id": [1, 2, 3, 4, 5],
+        "split_id": ["holdout_0"] * 5,
+        "n_classes": [2] * 5,
+        "majority_class_ratio": [0.5, 0.5, 0.8, 0.95, None],
+        "minority_class_ratio": [0.5, 0.5, 0.2, 0.05, None],
+        "imbalance_ratio": [0, 1, 4, 19, None],
+        "class_entropy": [1.0, 1.0, 0.72, 0.29, None]
     })
 
     result = audit_class_distribution(
@@ -30,7 +31,7 @@ def test_class_imbalance_flags():
     )
 
     assert result["class_imbalance_flag"].tolist() == [
-        "low", "moderate", "high"
+        "invalid", "low", "moderate", "high", "not_available"
     ]
 
 
@@ -125,13 +126,28 @@ def test_feature_types():
     assert (result["feature_type_flag"] == "ok").all()
 
 
-def test_categorical_declaration_mismatch():
+@pytest.mark.parametrize(
+    ("categorical_columns", "declaration_status", "usability_status", "exclusion_reason"),
+    [
+        ('["a"]', "flagged", "usable", ""),
+        ("{", "not_verified", "excluded", "Categorical declarations could not be verified"),
+    ],
+)
+def test_categorical_declarations_affect_usability(
+    categorical_columns, declaration_status, usability_status, exclusion_reason
+):
     inventory = pd.DataFrame([{
         "task_id": 1,
         "split_id": "holdout_0",
         "collection_status": "collected",
         "total_n_features": 4,
-        "categorical_columns": '["a"]'
+        "categorical_columns": categorical_columns,
+        "partition_status": "valid",
+        "n_classes": 2,
+        "total_n_classes": 2,
+        "train_rows": 80,
+        "test_rows": 20,
+        "dataset_group_id": "openml_1",
     }])
 
     meta_features = pd.DataFrame([{
@@ -141,15 +157,13 @@ def test_categorical_declaration_mismatch():
         "numeric_ratio": 0.5
     }])
 
-    result = audit_feature_types(
-        inventory, meta_features
-    )
+    result = assess_task_usability(audit_feature_types(inventory, meta_features))
 
     assert result.loc[0, "feature_type_flag"] == "flagged"
 
-    assert result.loc[
-        0, "categorical_declaration_status"
-    ] == "flagged"
+    assert result.loc[0, "categorical_declaration_status"] == declaration_status
+    assert result.loc[0, "usability_status"] == usability_status
+    assert result.loc[0, "exclusion_reason"] == exclusion_reason
 
 
 def test_usable_task():

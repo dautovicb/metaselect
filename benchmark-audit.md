@@ -14,7 +14,7 @@ The training class distributions were inspected using the imbalance ratio.
 
 | Imbalance level | Number of tasks |
 |---|---:|
-| Low (ratio < 3) | 49 |
+| Low (1 ≤ ratio < 3) | 49 |
 | Moderate (3 ≤ ratio < 10) | 16 |
 | High (ratio ≥ 10) | 7 |
 
@@ -29,6 +29,7 @@ The following datasets were flagged as highly imbalanced:
 - car
 
 Class imbalance is recorded as an audit finding rather than an automatic exclusion criterion.
+Ratios below 1 are flagged as invalid because the largest class count is at least as large as the smallest.
 
 ## 4. Feature Types and Categorical Declarations
 
@@ -144,7 +145,7 @@ During meta-level evaluation, members of the same dataset group must not be dist
 
 ## 7. Task Usability and Final Audit Summary
 
-Task usability was assessed using collection status, structural partition validity, feature counts, training class coverage, partition sizes and group ID availability.
+Task usability was assessed using collection status, structural partition validity, feature counts, categorical declaration verification, training class coverage, partition sizes and group ID availability. The audit excludes tasks whose categorical declarations cannot be verified.
 
 | Audit result | Count |
 |---|---:|
@@ -178,9 +179,9 @@ The inventory records collection status, failure reasons, class distribution fla
 
 ## 9. Testing
 
-Fifteen unit tests were added to validate dataset grouping,
+Sixteen test cases were added to validate dataset grouping,
 group ID stability, class distribution flags, partition
 validity, feature type consistency and task usability.
 
-All 74 tests passed successfully, including the 59 existing
-tests and 15 newly implemented tests.
+All 75 tests passed successfully, including the 59 existing
+tests and 16 new test cases.
