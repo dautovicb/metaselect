@@ -5,8 +5,10 @@ import pandas as pd
 from .dataset_audit import (
     audit_class_distribution,
     validate_partitions,
-    audit_feature_types
+    audit_feature_types,
+    assess_task_usability
 )
+from .dataset_groups import assign_dataset_groups
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = PROJECT_ROOT / "data" / "processed"
@@ -78,6 +80,10 @@ def main():
 
     inventory = audit_feature_types(inventory, meta_features)
 
+    inventory = assign_dataset_groups(inventory)
+
+    inventory = assess_task_usability(inventory)
+
     print("Total suite tasks:", len(inventory))
 
     print("\nCollection status:")
@@ -119,6 +125,40 @@ def main():
         inventory.loc[
             inventory["feature_type_flag"] == "flagged",
             ["dataset_name", "feature_type_issues"]
+        ].to_string(index=False)
+    )
+
+    print("\nDataset groups:")
+    print(inventory["dataset_group_id"].value_counts())
+
+    print("\nTotal dataset groups:")
+    print(inventory["dataset_group_id"].nunique())
+
+    print("\nShared dataset groups:")
+
+    group_counts = inventory["dataset_group_id"].value_counts()
+
+    print(group_counts[group_counts > 1])
+
+    print("\nTask usability:")
+    print(inventory["usability_status"].value_counts())
+
+    usable = inventory[
+        inventory["usability_status"] == "usable"
+    ]
+
+    print("\nTotal usable tasks:", len(usable))
+
+    print(
+        "Total usable evaluation groups:",
+        usable["dataset_group_id"].nunique()
+    )
+
+    print("\nExcluded tasks:")
+    print(
+        inventory.loc[
+            inventory["usability_status"] == "excluded",
+            ["dataset_name", "exclusion_reason"]
         ].to_string(index=False)
     )
 

@@ -234,3 +234,50 @@ def audit_feature_types(inventory, meta_features):
         inventory.at[index, "feature_type_issues"] = "; ".join(issues)
 
     return inventory
+
+def assess_task_usability(inventory):
+    """Determine whether tasks are eligible for benchmark evaluation."""
+
+    inventory = inventory.copy()
+
+    inventory["usability_status"] = "not_available"
+    inventory["exclusion_reason"] = ""
+
+    for index, row in inventory.iterrows():
+
+        reasons = []
+
+        if row["collection_status"] != "collected":
+            reasons.append("Dataset not successfully collected")
+
+            if row["failure_reason"]:
+                reasons.append(str(row["failure_reason"]))
+
+        else:
+
+            if row["partition_status"] != "valid":
+                reasons.append("Invalid or unavailable partition")
+
+            if row["total_n_features"] < 1:
+                reasons.append("No input features")
+
+            if row["n_classes"] < 2:
+                reasons.append("Fewer than two training classes")
+
+            if row["n_classes"] != row["total_n_classes"]:
+                reasons.append("Training partition does not contain all classes")
+
+            if row["train_rows"] < 1 or row["test_rows"] < 1:
+                reasons.append("Empty training or testing partition")
+
+            if not row["dataset_group_id"]:
+                reasons.append("Missing dataset group ID")
+
+        if reasons:
+            inventory.at[index, "usability_status"] = "excluded"
+        else:
+            inventory.at[index, "usability_status"] = "usable"
+
+        inventory.at[index, "exclusion_reason"] = "; ".join(reasons)
+
+    return inventory
