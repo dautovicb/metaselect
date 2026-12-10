@@ -1,4 +1,5 @@
 import json
+import math
 
 def audit_class_distribution(inventory, meta_features):
     """Inspect and flag training class distributions."""
@@ -112,5 +113,124 @@ def validate_partitions(inventory, data_dir):
             inventory.at[index, "partition_status"] = "valid"
 
         inventory.at[index, "partition_issues"] = "; ".join(issues)
+
+    return inventory
+
+def audit_feature_types(inventory, meta_features):
+    """Inspect feature types and categorical declarations."""
+
+    feature_columns = [
+        "task_id",
+        "split_id",
+        "n_features",
+        "numeric_ratio"
+    ]
+
+    inventory = inventory.merge(
+        meta_features[feature_columns],
+        on=["task_id", "split_id"],
+        how="left",
+        validate="one_to_one"
+    )
+
+    inventory["n_categorical_features"] = None
+    inventory["feature_type"] = "not_available"
+    inventory["feature_type_flag"] = "not_available"
+    inventory["categorical_declaration_status"] = "not_available"
+    inventory["feature_type_issues"] = ""
+
+    for index, row in inventory.iterrows():
+
+        if row["collection_status"] != "collected":
+            continue
+
+        issues = []
+        declaration_issues = []
+
+        try:
+            total_features = int(row["total_n_features"])
+            numeric_ratio = float(row["numeric_ratio"])
+
+            categorical = json.loads(row["categorical_columns"])
+
+            if not isinstance(categorical, list):
+                raise ValueError("Invalid categorical declaration")
+
+            if not all(isinstance(col, str) for col in categorical):
+                raise ValueError("Invalid categorical column names")
+
+            n_categorical = len(categorical)
+
+            inventory.at[index, "n_categorical_features"] = n_categorical
+
+            if total_features <= 0:
+                raise ValueError("Invalid number of features")
+
+            if n_categorical > total_features:
+                declaration_issues.append(
+                    "Too many categorical columns"
+                )
+
+            if len(set(categorical)) != n_categorical:
+                declaration_issues.append(
+                    "Duplicate categorical column names"
+                )
+
+            if int(row["n_features"]) != total_features:
+                issues.append("Feature count mismatch")
+
+            if not 0 <= numeric_ratio <= 1:
+                issues.append("Invalid numeric ratio")
+
+            else:
+                if numeric_ratio == 1:
+                    feature_type = "numeric"
+
+                elif numeric_ratio == 0:
+                    feature_type = "non_numeric"
+
+                else:
+                    feature_type = "mixed"
+
+                inventory.at[index, "feature_type"] = feature_type
+
+                expected_ratio = (
+                    total_features - n_categorical
+                ) / total_features
+
+                if not math.isclose(
+                    numeric_ratio,
+                    expected_ratio,
+                    abs_tol=1e-8
+                ):
+                    declaration_issues.append(
+                        "Numeric ratio differs from categorical declaration"
+                    )
+
+            if declaration_issues:
+                inventory.at[
+                    index, "categorical_declaration_status"
+                ] = "flagged"
+
+            else:
+                inventory.at[
+                    index, "categorical_declaration_status"
+                ] = "consistent"
+
+        except (ValueError, TypeError, KeyError, OverflowError) as error:
+            issues.append(str(error))
+
+            inventory.at[
+                index, "categorical_declaration_status"
+            ] = "not_verified"
+
+        issues.extend(declaration_issues)
+
+        if issues:
+            inventory.at[index, "feature_type_flag"] = "flagged"
+        else:
+            inventory.at[index, "feature_type_flag"] = "ok"
+
+        inventory.at[index, "feature_type_issues"] = "; ".join(issues)
 
     return inventory

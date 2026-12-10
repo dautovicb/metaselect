@@ -4,7 +4,8 @@ from pathlib import Path
 import pandas as pd
 from .dataset_audit import (
     audit_class_distribution,
-    validate_partitions
+    validate_partitions,
+    audit_feature_types
 )
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -75,6 +76,8 @@ def main():
 
     inventory = validate_partitions(inventory, DATA_DIR)
 
+    inventory = audit_feature_types(inventory, meta_features)
+
     print("Total suite tasks:", len(inventory))
 
     print("\nCollection status:")
@@ -99,6 +102,23 @@ def main():
         inventory.loc[
             inventory["partition_status"] == "invalid",
             ["dataset_name", "partition_issues"]
+        ].to_string(index=False)
+    )
+
+    print("\nFeature types:")
+    print(inventory["feature_type"].value_counts())
+
+    print("\nFeature type audit:")
+    print(inventory["feature_type_flag"].value_counts())
+
+    print("\nCategorical declarations:")
+    print(inventory["categorical_declaration_status"].value_counts())
+
+    print("\nFlagged feature types:")
+    print(
+        inventory.loc[
+            inventory["feature_type_flag"] == "flagged",
+            ["dataset_name", "feature_type_issues"]
         ].to_string(index=False)
     )
 
