@@ -481,8 +481,7 @@ Keep the same file when extending that experiment.
 
 1. Open [benchmark_colab.ipynb](notebooks/benchmark_colab.ipynb) in Colab with
    a CPU runtime and mount Google Drive.
-2. Add a Colab secret named `METASELECT_GITHUB_TOKEN` with read access to
-   this private repository's contents. Enable notebook access to the secret.
+2. Run the checkout cell to clone the public GitHub repository.
    The checkout uses `issue-3-benchmark-runner` until the runner is merged into
    `main`. Save the printed commit ID to reproduce the checkout.
 3. Install the dependencies with the next cell. Start with `tasks = [3]`, run
