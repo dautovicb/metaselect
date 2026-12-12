@@ -19,7 +19,14 @@ def prepare(directory, collection, row, expected, cache_dir):
     except (OSError, ValueError) as exc:
         return dict(status="invalid_input", stage="split", error_type=type(exc).__name__,
                     error=str(exc), elapsed_seconds=monotonic() - start)
-    return execution.run_worker(directory, dict(row=row, cache=str(cache_dir)), None)
+    result = execution.run_worker(
+        directory, dict(row=row, cache=str(cache_dir)), execution.PREPARATION_TIMEOUT_SECONDS
+    )
+    if result["status"] == "timeout":
+        # The protocol reserves "timeout" for a candidate that exhausted its own budget.
+        result["status"] = "invalid_input"
+        result["error"] = "Task preparation timed out. " + result["error"]
+    return result
 
 
 def evaluate_algorithm(directory, prepared, row, name, config, timeout):

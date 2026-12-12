@@ -450,8 +450,12 @@ cache downloads in `data/cache/openml`. Pass `--cache-dir PATH` to either comman
 to reuse a different cache. Only the collector creates splits. The benchmark
 uses the saved positions even when it needs to download the original data.
 
-The runner validates each task and stages its original rows and saved positions once. Every candidate
-reads that snapshot in a fresh process with one computational thread, the
+The runner allows 10 minutes per task to validate the split, load or download
+the data from OpenML and stage a local snapshot. If preparation times out,
+each pending candidate gets an `invalid_input` result with the failing stage
+and a `TimeoutExpired` error. The runner then continues to the next task.
+
+Every candidate reads that snapshot in a fresh process with one computational thread, the
 runtime's available RAM and a 30-minute deadline including local reads.
 See the [benchmark protocol](benchmark-protocol.md) for scoring and timing.
 

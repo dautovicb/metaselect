@@ -101,6 +101,27 @@ def test_timeout_and_oom(tmp_path, monkeypatch):
     assert execution.run_worker(tmp_path, {}, 10)["status"] == "memory_limit"
 
 
+def test_preparation_timeout_is_separate_from_candidate_budget(collection, tmp_path, monkeypatch):
+    def stalled_download(directory, job, timeout):
+        if "configurations" in job:
+            return dict(status="ok", configurations=job["configurations"])
+        assert "cache" in job and timeout == 600
+        return dict(status="timeout", stage="download", error_type="TimeoutExpired",
+                    error=f"Exceeded {timeout} seconds", elapsed_seconds=timeout)
+
+    monkeypatch.setattr(execution, "run_worker", stalled_download)
+    folder = benchmark.run(tmp_path, tmp_path / "out", [11], ["knn", "decision_tree"], {})
+    spec = json.loads((folder / "metadata.json").read_text())["experiment"]
+    assert spec["preparation_timeout_seconds"] == 600
+    assert spec["timeout_seconds"] == 1800
+    rows = read_results(folder)
+    assert len(rows) == 2
+    for row in rows:
+        assert row["status"] == "invalid_input" and row["stage"] == "download"
+        assert row["error_type"] == "TimeoutExpired" and "600" in row["error"]
+        assert not row["macro_f1"] and not row["prediction_file"]
+
+
 def test_custom_cache_passed_to_worker_and_recorded(collection, tmp_path, monkeypatch):
     cache = tmp_path / "My Drive" / "openml"
 

@@ -53,7 +53,9 @@ def experiment(collection, rows, configs, timeout):
             inputs[name] = None
     return dict(protocol_sha256=digest((ROOT / "benchmark-protocol.md").read_bytes()),
                 source_sha256=hashes, collection_sha256=inputs, versions=versions,
-                overrides=configs, timeout_seconds=timeout, threads=1, seed=42, split_seed=42,
+                overrides=configs, timeout_seconds=timeout,
+                preparation_timeout_seconds=execution.PREPARATION_TIMEOUT_SECONDS,
+                threads=1, seed=42, split_seed=42,
                 preprocessing=dict(matrix="dense float64", numeric="training median or zero",
                                    categorical="training one-hot, unknown ignored, missing token M",
                                    standardized=["logistic_regression", "knn"]))

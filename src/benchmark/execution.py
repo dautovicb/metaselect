@@ -9,6 +9,8 @@ from time import monotonic
 from . import ROOT
 from .results import save_json
 
+PREPARATION_TIMEOUT_SECONDS = 600
+
 THREAD_ENV = {key: "1" for key in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS",
               "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", "NUMEXPR_NUM_THREADS",
               "BLIS_NUM_THREADS")}
