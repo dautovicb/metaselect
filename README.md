@@ -476,3 +476,20 @@ Keep the same file when extending that experiment.
 - `predictions/<run_id>.json` pairs ordered test positions with original labels
   and predictions. Recompute macro-F1 using the CSV's full `training_labels`
   list and `zero_division=0`, including classes absent from the test set.
+
+### Train on Colab
+
+1. Open [benchmark_colab.ipynb](notebooks/benchmark_colab.ipynb) in Colab with
+   a CPU runtime and mount Google Drive.
+2. Add a Colab secret named `METASELECT_GITHUB_TOKEN` with read access to
+   this private repository's contents. Enable notebook access to the secret.
+   The checkout uses `issue-3-benchmark-runner` until the runner is merged into
+   `main`. Save the printed commit ID to reproduce the checkout.
+3. Install the dependencies with the next cell. Start with `tasks = [3]`, run
+   the training cell, then inspect the results and verify the score calculations.
+4. Set `tasks = None` and rerun the selection and training cells for all tasks.
+
+The notebook keeps the OpenML cache in `My Drive/metaselect-openml` and results
+in `My Drive/metaselect-results`. After a reset, rerun the cells with the same
+commit ID in `revision` and the same overrides. The runner skips saved outcomes
+and reuses cached datasets. No separate collection run or archive is needed.
