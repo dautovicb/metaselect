@@ -169,7 +169,7 @@ Usability at this stage does not guarantee successful execution of all candidate
 
 The benchmark inventory can be regenerated from the existing collection outputs using:
 
-`python -m src.benchmark_inventory`
+`python -m src.benchmark.inventory`
 
 The generated inventory is stored in:
 

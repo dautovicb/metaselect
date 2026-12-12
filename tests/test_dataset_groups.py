@@ -1,6 +1,6 @@
 import pandas as pd
 
-from src.dataset_groups import (
+from src.datasets.groups import (
     DATASET_GROUPS,
     assign_dataset_groups
 )

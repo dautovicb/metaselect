@@ -2,7 +2,7 @@ import json
 import pandas as pd
 import pytest
 
-from src.dataset_audit import (
+from src.datasets.audit import (
     audit_class_distribution,
     validate_partitions,
     audit_feature_types,
