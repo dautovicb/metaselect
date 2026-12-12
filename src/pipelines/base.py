@@ -23,6 +23,15 @@ class CandidatePipeline(ClassifierMixin, BaseEstimator, ABC):
     def make_estimator(self, n_classes):
         """Build the candidate with its benchmark defaults."""
 
+    def configured_estimator(self, n_classes):
+        model = self.make_estimator(n_classes)
+        if self.config:
+            # for {"max_depth": 3}, the double star passes max_depth=3 to the model.
+            # this lets the runner use the same interface for different algorithms.
+            model.set_params(**self.config)
+
+        return model
+
     def fit(self, X, y):
         # each input row needs its own answer. a different row order can pair one customer
         # with another customer's answer, even when both tables have the same length.
@@ -41,12 +50,7 @@ class CandidatePipeline(ClassifierMixin, BaseEstimator, ABC):
         if n_classes < 2:
             raise ValueError("Training requires at least two classes")
 
-        model = self.make_estimator(n_classes)
-        if self.config:
-            # for {"max_depth": 3}, the double star passes max_depth=3 to the model.
-            # this lets the runner use the same interface for different algorithms.
-            model.set_params(**self.config)
-
+        model = self.configured_estimator(n_classes)
         prepare_inputs = preprocessing(X, self.categorical_columns, self.scale)
         pipeline = Pipeline([
             ("preprocess", prepare_inputs),
@@ -74,7 +78,11 @@ class CandidatePipeline(ClassifierMixin, BaseEstimator, ABC):
         """Return estimator settings with the NaN sentinel spelled out for JSON."""
         check_is_fitted(self, "pipeline_")
         # record defaults too, so someone reading a score knows which settings produced it.
-        params = self.pipeline_["model"].get_params(deep=False)
+        return self.estimator_settings(self.pipeline_["model"])
+
+    @staticmethod
+    def estimator_settings(model):
+        params = model.get_params(deep=False)
         for name, value in params.items():
             if isinstance(value, float) and np.isnan(value):
                 params[name] = "NaN"

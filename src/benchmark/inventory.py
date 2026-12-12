@@ -1,17 +1,17 @@
 import json
-from pathlib import Path
 
 import pandas as pd
-from .dataset_audit import (
+
+from . import ROOT
+from ..datasets.audit import (
     audit_class_distribution,
     validate_partitions,
     audit_feature_types,
     assess_task_usability
 )
-from .dataset_groups import assign_dataset_groups
+from ..datasets.groups import assign_dataset_groups
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-DATA_DIR = PROJECT_ROOT / "data" / "processed"
+DATA_DIR = ROOT / "data" / "processed"
 
 
 def load_collection_data():
@@ -166,5 +166,7 @@ def main():
         DATA_DIR / "benchmark_inventory.csv",
         index=False
     )
+
+
 if __name__ == "__main__":
     main()
