@@ -422,3 +422,57 @@ same two calls. Train each one with `fit()` on the same training rows. Then use
 Call `resolved_config()` to see the settings used for each model.
 
 [Model code](src/pipelines/algorithms) · [Tests](tests/test_pipelines.py)
+
+## Where to find the code
+
+- [Dataset collection](src/datasets/collection.py) loads classification tasks and saves their summaries and training meta-features. Run it with `python -m src.datasets`.
+- [OpenML loading](src/datasets/loader.py) and [split handling](src/datasets/splits.py) are shared by collection and benchmarking.
+- [The inventory](src/benchmark/inventory.py) uses [dataset audits](src/datasets/audit.py) and [dataset groups](src/datasets/groups.py). Run `python -m src.benchmark.inventory` to rebuild `data/processed/benchmark_inventory.csv`.
+- [The benchmark loop](src/benchmark/runner.py) selects pending tasks and candidates. [Execution](src/benchmark/execution.py) enforces the deadline for each [worker](src/benchmark/worker.py), which fits the model, predicts and scores it.
+- [Results](src/benchmark/results.py) saves outcomes and predictions. [Metadata](src/benchmark/metadata.py) identifies each experiment and records its settings.
+
+## Benchmark saved holdouts
+
+Install the project dependencies and run from the repository root. Start with a
+single task, select several tasks and models, or run the full collection.
+
+```bash
+python -m pip install -r requirements.txt
+python -m src.benchmark --task 3
+python -m src.benchmark --tasks 3 11 12 --algorithms decision_tree xgboost
+python -m src.benchmark --all
+```
+
+The runner reads `data/processed/dataset_summary.csv` and the split files it
+references. Use `--collection PATH` for another collector output directory.
+The collector and runner share [the OpenML loader](src/datasets/loader.py) and
+cache downloads in `data/cache/openml`. Pass `--cache-dir PATH` to either command
+to reuse a different cache. Only the collector creates splits. The benchmark
+uses the saved positions even when it needs to download the original data.
+
+The runner validates each task and stages its original rows and saved positions once. Every candidate
+reads that snapshot in a fresh process with one computational thread, the
+runtime's available RAM and a 30-minute deadline including local reads.
+See the [benchmark protocol](benchmark-protocol.md) for scoring and timing.
+
+### Resume and inspect
+
+Repeat the command with the same output directory to resume. You can extend
+the task and algorithm selection. Each saved outcome, including a failure, is
+skipped. An interruption before the CSV update leaves the pair pending.
+Run one writer at a time per batch. Use a fresh `--output PATH` to deliberately
+rerun a recorded failure.
+
+The runner prints the batch directory under `data/benchmarks/` or `--output`.
+The batch ID depends on the collection, protocol, runner and pipeline sources,
+software versions, and estimator overrides. For a separate experiment, pass
+`--config settings.json` containing e.g. `{"decision_tree": {"max_depth": 4}}`.
+Keep the same file when extending that experiment.
+
+- `metadata.json` records resolved parameters by configuration, input and
+  source hashes, execution settings, software versions and session hardware.
+- `results.csv` records each run, its scores, timings, class support, warnings
+  and failure details. Failed runs have empty scores and phase timings.
+- `predictions/<run_id>.json` pairs ordered test positions with original labels
+  and predictions. Recompute macro-F1 using the CSV's full `training_labels`
+  list and `zero_division=0`, including classes absent from the test set.
