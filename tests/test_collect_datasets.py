@@ -5,15 +5,15 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from src import collect_datasets as collection
+from src.datasets import collection, splits
 from src.meta_features import extract_meta_features
 
 
 def test_split_is_reproducible_and_stratified():
     X = pd.DataFrame({"a": range(100)})
     y = pd.Series([0] * 50 + [1] * 50)
-    train, test, strategy, reason = collection.split_dataset(X, y)
-    repeated = collection.split_dataset(X, y)
+    train, test, strategy, reason = splits.split_dataset(X, y)
+    repeated = splits.split_dataset(X, y)
     assert np.array_equal(train, repeated[0])
     assert np.array_equal(test, repeated[1])
     assert (len(train), len(test)) == (80, 20)
@@ -26,8 +26,8 @@ def test_split_is_reproducible_and_stratified():
 def test_split_fallback_is_deterministic():
     X = pd.DataFrame({"a": range(10)})
     y = pd.Series([0] * 9 + [1])
-    first = collection.split_dataset(X, y)
-    second = collection.split_dataset(X, y)
+    first = splits.split_dataset(X, y)
+    second = splits.split_dataset(X, y)
     assert first[2] == "unstratified_shuffle"
     assert first[3]
     assert np.array_equal(first[0], second[0])
@@ -37,7 +37,7 @@ def test_split_fallback_is_deterministic():
 def test_pipeline_training_only_and_failure_audit(monkeypatch, tmp_path):
     X = pd.DataFrame({"a": np.arange(20, dtype=float), "b": np.arange(20, dtype=float)})
     y = pd.Series([0, 1] * 10)
-    train, test, _, _ = collection.split_dataset(X, y)
+    train, test, _, _ = splits.split_dataset(X, y)
     # Put extreme values and missingness only in test rows. Training descriptors
     # must match an independent extraction on the unchanged training partition.
     X.loc[test, "a"] = 1e12
@@ -96,6 +96,6 @@ def test_split_rejects_missing_training_class(monkeypatch):
         if kwargs["stratify"] is not None:
             raise ValueError("Cannot stratify")
         return np.array([0, 1]), np.array([2])
-    monkeypatch.setattr(collection, "train_test_split", forced_split)
+    monkeypatch.setattr(splits, "train_test_split", forced_split)
     with pytest.raises(ValueError, match="every target class"):
-        collection.split_dataset(pd.DataFrame({"a": [1, 2, 3]}), pd.Series([0, 0, 1]))
+        splits.split_dataset(pd.DataFrame({"a": [1, 2, 3]}), pd.Series([0, 0, 1]))

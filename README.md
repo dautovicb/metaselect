@@ -332,7 +332,7 @@ Presents a reproducible framework for comparing AutoML systems, emphasizing fair
 
 ## Current Collection Pipeline
 
-Run `.venv/bin/python -m src.collect_datasets --limit 10` for a pilot or use
+Run `.venv/bin/python -m src.datasets --limit 10` for a pilot or use
 `--limit 72` to request the full suite. Tasks are attempted in ascending ID order;
 the default ten-task sample is for development, not a representative research sample.
 
