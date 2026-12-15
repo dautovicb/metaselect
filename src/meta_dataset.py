@@ -6,11 +6,12 @@ from pathlib import Path
 
 import pandas as pd
 
-from .benchmark import ALGORITHMS
-from .benchmark.inventory import DATA_DIR
+from .benchmark import ALGORITHMS, ROOT
 from .benchmark.metadata import configuration_name, digest
 from .benchmark.results import IDENTITY
 from .meta_features import FEATURE_COLUMNS
+
+DATA_DIR = ROOT / "data/processed"
 
 # the collection grew to 72 tasks. keep the original pilot fixed.
 PILOT_TASKS = [3, 6, 11, 12, 14, 15, 16, 18, 22, 23]
@@ -28,11 +29,9 @@ def training_data(table):
 
 def validate_meta_dataset(table, metadata):
     # the protocol uses one fixed configuration per algorithm on each split.
-    if table.algorithm.isna().any():
-        raise ValueError("Missing algorithm")
     for task in PILOT_TASKS:
         names = table.loc[table.task_id == task, "algorithm"]
-        if sorted(names) != sorted(ALGORITHMS):
+        if len(names) != len(ALGORITHMS) or set(names) != set(ALGORITHMS):
             raise ValueError(f"Expected one result per algorithm for task {task}")
 
     if table.dataset_group_id.isna().any() or table.status.isna().any():
@@ -57,13 +56,13 @@ def build_meta_dataset(batch):
     metadata = json.loads((batch / "metadata.json").read_text())
     results = pd.read_csv(batch / "results.csv", dtype={"model_seed": "Int64"})
     results = results[results.task_id.isin(PILOT_TASKS)]
-    inventory = pd.read_csv(DATA_DIR / "benchmark_inventory.csv")
-    features = pd.read_csv(DATA_DIR / "meta_features.csv")
-
     keys = list(IDENTITY)
-    details = inventory[keys + ["dataset_name", "dataset_group_id", "total_n_classes"]]
-    table = results.merge(details, on=keys, validate="many_to_one")
-    table = table.merge(features[SPLIT + FEATURE_COLUMNS], on=SPLIT, validate="many_to_one")
+    columns = keys + ["dataset_name", "dataset_group_id", "total_n_classes"]
+    inventory = pd.read_csv(DATA_DIR / "benchmark_inventory.csv", usecols=columns)
+    features = pd.read_csv(DATA_DIR / "meta_features.csv", usecols=SPLIT + FEATURE_COLUMNS)
+
+    table = results.merge(inventory, on=keys, validate="many_to_one")
+    table = table.merge(features, on=SPLIT, validate="many_to_one")
     if len(table) != len(results):
         raise ValueError("A result has no matching inventory or feature row")
 
@@ -71,6 +70,11 @@ def build_meta_dataset(batch):
     # two collections can use the same split name for different rows.
     hashes = metadata["experiment"]["collection_sha256"]
     for name in ["dataset_summary.csv", *table.split_file.unique()]:
+        # an unreadable split has no hash. only its failure records are valid.
+        if hashes[name] is None and name != "dataset_summary.csv":
+            rows = table[table.split_file == name]
+            if (rows.status == "invalid_input").all() and (rows.stage == "split").all():
+                continue
         if digest((DATA_DIR / name).read_bytes()) != hashes[name]:
             raise ValueError(f"Batch used a different collection file: {name}")
 

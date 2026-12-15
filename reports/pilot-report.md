@@ -50,7 +50,9 @@ model and resume from saved results.
 Use the [Colab notebook](../notebooks/benchmark_colab.ipynb) with revision
 `1d5986c`, all five models and the default settings. Set
 `tasks = [3, 6, 11, 12, 14, 15, 16, 18, 22, 23]`. Run the score check.
-The pilot used one CPU thread and the saved 80/20 splits.
+The pilot used one CPU thread and the saved 80/20 splits. We saved each result
+on the Colab runtime and copied the batch to Drive after the run. For the full
+run, save directly to Drive so a runtime reset cannot erase progress.
 
 To rebuild the table from the [results](pilot/results.csv) and
 [settings](pilot/metadata.json), run `python -m src.meta_dataset reports/pilot`.

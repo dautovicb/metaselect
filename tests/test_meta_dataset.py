@@ -99,3 +99,23 @@ def test_missing_or_duplicate_feature_rows(tmp_path, monkeypatch):
         rows.to_csv(tmp_path / "meta_features.csv", index=False)
         with pytest.raises(ValueError, match="no matching|not unique"):
             build_meta_dataset(PILOT)
+
+
+def test_unreadable_split_keeps_failures_but_cannot_supply_scores(batch):
+    path = batch / "metadata.json"
+    metadata = json.loads(path.read_text())
+    metadata["experiment"]["collection_sha256"]["splits/task_3.json"] = None
+    path.write_text(json.dumps(metadata))
+    with pytest.raises(ValueError, match="different collection"):
+        build_meta_dataset(batch)
+
+    results = pd.read_csv(batch / "results.csv", dtype={"stage": str})
+    chess = results.task_id == 3
+    results.loc[chess, ["status", "stage"]] = ["invalid_input", "split"]
+    results.loc[chess, ["macro_f1", "fit_seconds", "prediction_seconds"]] = None
+    results.to_csv(batch / "results.csv", index=False)
+
+    table = build_meta_dataset(batch)
+    inputs, scores = training_data(table)
+    assert (table.status == "invalid_input").sum() == 5
+    assert len(inputs) == len(scores) == 45
