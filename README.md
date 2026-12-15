@@ -377,14 +377,25 @@ fit preprocessing on training data only, and record missing evaluation classes w
 relevant to interpretation of macro-F1. A switch to cross-validation requires matching
 features and scores to the corresponding training partitions.
 
-The next step is to save each model's score, settings, and training time.
-If a run fails, save the reason. Use the task and split IDs to match each
-result to the right dataset and training rows.
-Group meta-level evaluation by original dataset and review related dataset families
-(such as the `mfeat-*` records) before partitioning; different IDs alone do not establish
-independence. Multiple algorithm observations do not increase the number of independent
-datasets. Preserve each collection's outputs together in a separate output directory
-when retaining multiple runs, since the collector overwrites a directory's CSVs.
+Keep each collection in its own folder. Collecting again in the same folder
+replaces its CSV files.
+
+### Pilot results
+
+We tried five models on ten datasets. Each row in [the table](data/processed/meta_dataset.csv)
+shows how one model did on one dataset. See the [short report](reports/pilot-report.md)
+for scores, times and limits.
+
+Rebuild the table from the saved results without training again.
+
+```bash
+python -m src.meta_dataset reports/pilot
+```
+
+Use `training_data(table)` from `src.meta_dataset` to get the 14 training features
+and the model name as inputs. The score to predict is `macro_f1`. Failed runs stay
+in the CSV and have no score. Keep rows with the same `dataset_group_id` together
+when you split the table for evaluation.
 
 ## Train and compare five models
 
