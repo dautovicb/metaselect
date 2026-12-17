@@ -380,22 +380,26 @@ features and scores to the corresponding training partitions.
 Keep each collection in its own folder. Collecting again in the same folder
 replaces its CSV files.
 
-### Pilot results
+### Results for all 72 tasks
 
-We tried five models on ten datasets. Each row in [the table](data/processed/meta_dataset.csv)
-shows how one model did on one dataset. See the [short report](reports/pilot-report.md)
-for scores, times and limits.
+We tried five models on each of 72 tasks. [The table](data/processed/meta_dataset.csv)
+has one row per attempt. XGBoost ran out of time twice, so 358 of the 360 rows
+have a score. The [report](reports/cc18-report.md) compares the 70 tasks where
+all five models finished.
 
 Rebuild the table from the saved results without training again.
 
 ```bash
-python -m src.meta_dataset reports/pilot
+python -m src.meta_dataset reports/cc18
 ```
 
-Use `training_data(table)` from `src.meta_dataset` to get the 14 training features
-and the model name as inputs. The score to predict is `macro_f1`. Failed runs stay
-in the CSV and have no score. Keep rows with the same `dataset_group_id` together
-when you split the table for evaluation.
+Use `training_data(table)` from `src.meta_dataset` to get the 358 rows with scores.
+The inputs are 14 facts about the training data and the model name. The score
+we want to predict is `macro_f1`. Keep rows with the same `dataset_group_id`
+together when you split the table for testing.
+
+The [ten-task pilot](reports/pilot-report.md) has its own table.
+Use `python -m src.meta_dataset reports/pilot --pilot` to rebuild it.
 
 ## Train and compare five models
 

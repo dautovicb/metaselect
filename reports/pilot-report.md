@@ -27,7 +27,7 @@ small to tell us which model will work best on new data.
 
 ## How to use the table
 
-Each [row](../data/processed/meta_dataset.csv) pairs one model with the 14 features
+Each [row](pilot/meta_dataset.csv) pairs one model with the 14 features
 of its training split. Use those features and the model name to predict `macro_f1`.
 IDs, names, settings and times stay out of the inputs. Keep each `dataset_group_id`
 together when splitting the table for evaluation.
@@ -37,13 +37,12 @@ and correlation are blank on all five rows. Failed runs also stay in the table.
 Only rows with `status == "ok"` supply scores. Compare all five models only on
 splits where all five succeeded.
 
-## Planning the full run
+## How long it took
 
-The five models took 175 seconds in total. Including downloads and setup, the
-benchmark took 231 seconds on a Colab CPU. At that pace, 72 datasets would take
-about 28 minutes. Larger datasets can take much longer. Time CIFAR-10 and
-Devnagari-Script early, then update the estimate. Keep the 30-minute limit per
-model and resume from saved results.
+The five models took 175 seconds in total. With downloads and setup, the pilot
+took 231 seconds on a Colab CPU. That gave us an estimate of 28 minutes for
+72 tasks. In the [full run](cc18-report.md), CIFAR-10 and Devnagari-Script
+alone took about 98 minutes.
 
 ## Repeat the pilot
 
@@ -51,9 +50,9 @@ Use the [Colab notebook](../notebooks/benchmark_colab.ipynb) with revision
 `1d5986c`, all five models and the default settings. Set
 `tasks = [3, 6, 11, 12, 14, 15, 16, 18, 22, 23]`. Run the score check.
 The pilot used one CPU thread and the saved 80/20 splits. We saved each result
-on the Colab runtime and copied the batch to Drive after the run. For the full
-run, save directly to Drive so a runtime reset cannot erase progress.
+in Colab and copied the results to Drive after the run. For longer runs, save
+directly to Drive so a restart cannot erase progress.
 
 To rebuild the table from the [results](pilot/results.csv) and
-[settings](pilot/metadata.json), run `python -m src.meta_dataset reports/pilot`.
+[settings](pilot/metadata.json), run `python -m src.meta_dataset reports/pilot --pilot`.
 The separate batch archive holds the prediction files referenced in the results.
