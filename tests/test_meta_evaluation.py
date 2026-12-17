@@ -4,7 +4,7 @@ import pytest
 from src.benchmark import ROOT, ALGORITHMS
 from src.meta_dataset import DATA_DIR, SPLIT
 from src.meta_evaluation.folds import assign_folds, check_results
-
+from src.meta_evaluation.metrics import split_metrics, summarize
 
 @pytest.fixture
 def inventory():
@@ -119,3 +119,101 @@ def test_missing_candidate(example_results):
     assert set(valid["task_id"]) == {2}
     assert issues["algorithm"].tolist() == [ALGORITHMS[0]]
     assert issues["reason"].tolist() == ["missing_result"]
+
+def test_hand_calculated_metrics():
+
+    observed = [0.95, 0.93, 0.70, 0.60, 0.50]
+    predicted = [0.85, 0.93, 0.70, 0.60, 0.30]
+
+    result = split_metrics(observed, predicted)
+
+    assert result["recommendation"] == "knn"
+    assert result["regret"] == pytest.approx(0.02)
+    assert result["top1"] == 0
+    assert result["top3"] == 1
+    assert result["mae"] == pytest.approx(0.06)
+    assert result["rmse"] == pytest.approx(0.10)
+
+
+def test_perfect_prediction():
+
+    scores = [0.95, 0.90, 0.80, 0.70, 0.60]
+
+    result = split_metrics(scores, scores)
+
+    assert result["regret"] == 0
+    assert result["top1"] == 1
+    assert result["top3"] == 1
+    assert result["ndcg"] == pytest.approx(1.0)
+    assert result["mae"] == 0
+    assert result["rmse"] == 0
+
+
+def test_tied_winners():
+
+    observed = [0.90, 0.90, 0.70, 0.60, 0.50]
+    predicted = [0.80, 0.95, 0.70, 0.60, 0.50]
+
+    result = split_metrics(observed, predicted)
+
+    assert result["regret"] == 0
+    assert result["top1"] == 1
+    assert result["top3"] == 1
+    assert result["ndcg"] == pytest.approx(1.0)
+
+
+def test_tied_predictions():
+
+    observed = [0.80, 0.90, 0.70, 0.60, 0.50]
+    predicted = [0.90, 0.90, 0.70, 0.60, 0.50]
+
+    result = split_metrics(observed, predicted)
+
+    assert result["recommendation"] == ALGORITHMS[0]
+    assert result["regret"] == pytest.approx(0.10)
+    assert result["top1"] == 0
+
+
+def test_ranking_only_metrics():
+
+    observed = [0, 0, 0, 1, 0]
+    predicted = [5, 4, 3, 2, 1]
+
+    result = split_metrics(
+        observed, predicted, predict_scores=False
+    )
+
+    assert result["top1"] == 0
+    assert result["top3"] == 0
+    assert result["ndcg"] == pytest.approx(0.430676558)
+    assert "mae" not in result
+    assert "rmse" not in result
+
+
+def test_incomplete_scores():
+
+    observed = [0.90, 0.80, 0.70, 0.60]
+    predicted = [0.85, 0.75, 0.65, 0.55]
+
+    with pytest.raises(ValueError):
+        split_metrics(observed, predicted)
+
+
+def test_metric_aggregation():
+
+    data = pd.DataFrame({
+        "task_id": [1, 2, 3],
+        "dataset_group_id": ["A", "A", "B"],
+        "regret": [0.00, 0.02, 0.10],
+        "top1": [1, 0, 0],
+        "top3": [1, 1, 0],
+        "ndcg": [1.0, 0.98, 0.80],
+        "mae": [0.0, 0.10, 0.20],
+        "rmse": [0.0, 0.10, 0.20],
+    })
+
+    summary = summarize(data)
+
+    assert summary.loc["group_macro", "regret"] == pytest.approx(0.055)
+    assert summary.loc["task_macro", "regret"] == pytest.approx(0.04)
+    assert summary.loc["group_macro", "rmse"] == pytest.approx(0.15)
