@@ -1,0 +1,369 @@
+import pandas as pd
+import pytest
+from sklearn.dummy import DummyRegressor
+
+import numpy as np
+from src.meta_evaluation import preprocess, evaluate
+
+from src.benchmark import ROOT, ALGORITHMS
+from src.meta_dataset import DATA_DIR, SPLIT
+from src.meta_evaluation.folds import assign_folds, check_results
+from src.meta_evaluation.metrics import split_metrics, summarize
+from sklearn.dummy import DummyRegressor
+from src.meta_features import FEATURE_COLUMNS
+
+
+@pytest.fixture
+def inventory():
+    return pd.read_csv(DATA_DIR / "benchmark_inventory.csv")
+
+
+def test_saved_folds_are_reproducible(inventory):
+    saved = pd.read_csv(ROOT / "reports/meta-evaluation/full/folds.csv")
+
+    shuffled = inventory.sample(frac=1, random_state=42)
+    plan = assign_folds(shuffled)
+
+    assert len(plan) == 72
+    assert plan["dataset_group_id"].nunique() == 59
+    assert set(plan["fold"]) == {1, 2, 3, 4, 5}
+
+    pd.testing.assert_frame_equal(plan, saved)
+
+
+def test_dataset_rows_stay_together(inventory):
+    plan = assign_folds(inventory)
+    results = pd.read_csv(DATA_DIR / "meta_dataset.csv")
+
+    rows = results.merge(
+        plan[SPLIT + ["dataset_id", "fold"]],
+        on=SPLIT + ["dataset_id"],
+        how="left",
+        validate="many_to_one",
+    )
+
+    assert not rows.empty
+    assert rows["fold"].notna().all()
+    assert rows.groupby("dataset_id")["fold"].nunique().eq(1).all()
+
+
+def test_no_group_leakage(inventory):
+    plan = assign_folds(inventory)
+
+    for fold in range(1, 6):
+        train = plan[plan["fold"] != fold]
+        test = plan[plan["fold"] == fold]
+
+        train_groups = set(train["dataset_group_id"])
+        test_groups = set(test["dataset_group_id"])
+
+        assert train_groups.isdisjoint(test_groups)
+
+
+def test_not_enough_groups(inventory):
+    with pytest.raises(ValueError, match="distinct groups"):
+        assign_folds(inventory.head(4), n_folds=5)
+
+@pytest.fixture
+def example_results():
+    inventory = pd.DataFrame({
+        "task_id": [1, 2],
+        "split_id": ["holdout_0", "holdout_0"],
+        "dataset_id": [101, 102],
+        "dataset_group_id": ["A", "B"],
+    })
+
+    plan = assign_folds(inventory, n_folds=2)
+
+    candidates = pd.DataFrame({"algorithm": ALGORITHMS})
+    table = inventory.merge(candidates, how="cross")
+
+    table["status"] = "ok"
+    table["macro_f1"] = 0.85
+
+    return plan, table
+
+
+def test_complete_results(example_results):
+    plan, table = example_results
+
+    valid, issues = check_results(plan, table)
+
+    assert len(valid) == 10
+    assert issues.empty
+
+
+@pytest.mark.parametrize("status, score, reason", [
+    ("timeout", None, "timeout"),
+    ("error", 0.85, "error"),
+    ("ok", None, "missing_score"),
+    ("ok", 1.2, "invalid_score"),
+    ("ok", -0.1, "invalid_score"),
+    (None, 0.85, "missing_status"),
+])
+
+def test_invalid_candidate(example_results, status, score, reason):
+    plan, table = example_results
+
+    table.loc[0, "status"] = status
+    table.loc[0, "macro_f1"] = score
+
+    valid, issues = check_results(plan, table)
+
+    assert len(valid) == 5
+    assert set(valid["task_id"]) == {2}
+    assert issues["task_id"].tolist() == [1]
+    assert issues["reason"].tolist() == [reason]
+
+
+def test_missing_candidate(example_results):
+    plan, table = example_results
+
+    table = table.drop(index=0)
+
+    valid, issues = check_results(plan, table)
+
+    assert len(valid) == 5
+    assert set(valid["task_id"]) == {2}
+    assert issues["algorithm"].tolist() == [ALGORITHMS[0]]
+    assert issues["reason"].tolist() == ["missing_result"]
+
+def test_hand_calculated_metrics():
+
+    observed = [0.95, 0.93, 0.70, 0.60, 0.50]
+    predicted = [0.85, 0.93, 0.70, 0.60, 0.30]
+
+    result = split_metrics(observed, predicted)
+
+    assert result["recommendation"] == "knn"
+    assert result["regret"] == pytest.approx(0.02)
+    assert result["top1"] == 0
+    assert result["top3"] == 1
+    assert result["mae"] == pytest.approx(0.06)
+    assert result["rmse"] == pytest.approx(0.10)
+
+
+def test_perfect_prediction():
+
+    scores = [0.95, 0.90, 0.80, 0.70, 0.60]
+
+    result = split_metrics(scores, scores)
+
+    assert result["regret"] == 0
+    assert result["top1"] == 1
+    assert result["top3"] == 1
+    assert result["ndcg"] == pytest.approx(1.0)
+    assert result["mae"] == 0
+    assert result["rmse"] == 0
+
+
+def test_tied_winners():
+
+    observed = [0.90, 0.90, 0.70, 0.60, 0.50]
+    predicted = [0.80, 0.95, 0.70, 0.60, 0.50]
+
+    result = split_metrics(observed, predicted)
+
+    assert result["regret"] == 0
+    assert result["top1"] == 1
+    assert result["top3"] == 1
+    assert result["ndcg"] == pytest.approx(1.0)
+
+
+def test_tied_predictions():
+
+    observed = [0.80, 0.90, 0.70, 0.60, 0.50]
+    predicted = [0.90, 0.90, 0.70, 0.60, 0.50]
+
+    result = split_metrics(observed, predicted)
+
+    assert result["recommendation"] == ALGORITHMS[0]
+    assert result["regret"] == pytest.approx(0.10)
+    assert result["top1"] == 0
+
+
+def test_ranking_only_metrics():
+
+    observed = [0, 0, 0, 1, 0]
+    predicted = [5, 4, 3, 2, 1]
+
+    result = split_metrics(
+        observed, predicted, predict_scores=False
+    )
+
+    assert result["top1"] == 0
+    assert result["top3"] == 0
+    assert result["ndcg"] == pytest.approx(0.430676558)
+    assert "mae" not in result
+    assert "rmse" not in result
+
+
+def test_incomplete_scores():
+
+    observed = [0.90, 0.80, 0.70, 0.60]
+    predicted = [0.85, 0.75, 0.65, 0.55]
+
+    with pytest.raises(ValueError):
+        split_metrics(observed, predicted)
+
+
+def test_metric_aggregation():
+
+    data = pd.DataFrame({
+        "task_id": [1, 2, 3],
+        "dataset_group_id": ["A", "A", "B"],
+        "regret": [0.00, 0.02, 0.10],
+        "top1": [1, 0, 0],
+        "top3": [1, 1, 0],
+        "ndcg": [1.0, 0.98, 0.80],
+        "mae": [0.0, 0.10, 0.20],
+        "rmse": [0.0, 0.10, 0.20],
+    })
+
+    summary = summarize(data)
+
+    assert summary.loc["group_macro", "regret"] == pytest.approx(0.055)
+    assert summary.loc["task_macro", "regret"] == pytest.approx(0.04)
+    assert summary.loc["group_macro", "rmse"] == pytest.approx(0.15)
+
+def test_preprocessing_uses_training_data_only():
+
+    train = [
+        [1, np.nan],
+        [3, np.nan]
+    ]
+
+    test = [
+        [np.nan, np.nan],
+        [5, 7]
+    ]
+
+    x_train, x_test = preprocess(train, test)
+
+    expected_train = [
+        [-1, 0],
+        [1, 0]
+    ]
+
+    expected_test = [
+        [0, 0],
+        [3, 7]
+    ]
+
+    np.testing.assert_allclose(x_train, expected_train)
+    np.testing.assert_allclose(x_test, expected_test)
+
+def test_full_evaluation(inventory):
+
+    plan = assign_folds(inventory)
+
+    features = pd.read_csv(DATA_DIR / "meta_features.csv")
+
+    # Synthetic scores with Random Forest as the known winner.
+    candidates = pd.DataFrame({
+        "algorithm": ALGORITHMS,
+        "macro_f1": [0.25, 0.50, 0.00, 1.00, 0.75],
+    })
+
+    table = plan.drop(columns="fold").merge(
+        features[SPLIT + FEATURE_COLUMNS],
+        on=SPLIT
+    )
+
+    table = table.merge(candidates, how="cross")
+
+    table["status"] = "ok"
+
+    results, issues = evaluate(
+        plan, table, DummyRegressor
+    )
+
+    assert issues.empty
+    assert len(results) == 72
+    assert not results.duplicated(SPLIT).any()
+
+    assert results["recommendation"].eq("random_forest").all()
+    assert results["regret"].eq(0).all()
+
+def test_training_uses_only_other_fold(example_results):
+
+    plan, table = example_results
+
+    # Create synthetic meta-features.
+    for column in FEATURE_COLUMNS:
+        table[column] = 1.0
+
+    # Task 1 favours KNN, task 2 favours Random Forest.
+    table["macro_f1"] = 0.0
+
+    task1 = table["task_id"] == 1
+    task2 = table["task_id"] == 2
+
+    table.loc[
+        task1 & (table["algorithm"] == "knn"),
+        "macro_f1"
+    ] = 1.0
+
+    table.loc[
+        task2 & (table["algorithm"] == "random_forest"),
+        "macro_f1"
+    ] = 0.8
+
+    results, issues = evaluate(
+        plan, table, DummyRegressor, n_folds=2
+    )
+
+    picks = results.set_index("task_id")["recommendation"]
+
+    assert issues.empty
+    assert picks[1] == "random_forest"
+    assert picks[2] == "knn"
+
+
+def test_empty_test_fold(example_results):
+
+    plan, table = example_results
+
+    # Remove one candidate from the first task.
+    table = table.drop(index=0)
+
+    with pytest.raises(
+        ValueError, match="No complete test splits"
+    ):
+        evaluate(plan, table, DummyRegressor, n_folds=2)
+
+def test_modified_fold_plan(example_results):
+
+    plan, table = example_results
+
+    # Modify an existing fold assignment.
+    plan.loc[0, "fold"] = 2
+
+    with pytest.raises(
+        ValueError, match="Unexpected fold assignments"
+    ):
+        evaluate(plan, table, DummyRegressor, n_folds=2)
+
+
+def test_skipped_run_clears_previous_metrics(tmp_path, monkeypatch):
+    from src.meta_evaluation import __main__ as cli
+
+    monkeypatch.setattr(cli, "ROOT", tmp_path)
+    monkeypatch.setattr("sys.argv", ["meta_evaluation"])
+    cli.main()
+    output = tmp_path / "reports/meta-evaluation/full"
+    metrics = [output / name for name in ("summary.csv", "per_split.csv")]
+    assert all(path.is_file() for path in metrics)
+
+    table = pd.read_csv(DATA_DIR / "meta_dataset.csv")
+    folds = pd.read_csv(output / "folds.csv")
+    held_out = folds.loc[folds["fold"] == 1, "task_id"]
+    partial = tmp_path / "partial.csv"
+    table[~table["task_id"].isin(held_out)].to_csv(partial, index=False)
+    monkeypatch.setattr("sys.argv", ["meta_evaluation", "--table", str(partial)])
+    cli.main()
+
+    assert not any(path.exists() for path in metrics)
+    coverage = pd.read_csv(output / "coverage.csv", index_col="fold")
+    assert coverage.loc[1, "complete"] == 0
+    assert coverage.loc[1, "excluded"] == len(held_out)
