@@ -54,16 +54,18 @@ def main():
     plan = assign_folds(inventory)
 
     # Create the output directory.
-    output_dir = ROOT / "reports/meta-evaluation" /scope
+    output_dir = ROOT / "reports/meta-evaluation" / scope
     output_dir.mkdir(parents=True, exist_ok=True)
-
-    # Save reproducible fold assignments.
-    plan.to_csv(output_dir / "folds.csv", index=False)
 
     # Validate candidate results.
     valid_rows, issues = check_results(plan, table)
 
-    # Save missing and failed candidate results.
+    # Invalidate previous metrics before publishing new coverage, even if
+    # this run skips evaluation or fails during model fitting.
+    for name in ("per_split.csv", "summary.csv"):
+        (output_dir / name).unlink(missing_ok=True)
+
+    plan.to_csv(output_dir / "folds.csv", index=False)
     issues.to_csv(output_dir / "exclusions.csv", index=False)
 
     # Count tasks and groups in each fold.
@@ -110,7 +112,8 @@ def main():
         print(pd.crosstab(issues["algorithm"], issues["reason"]))
 
     print("\nReports saved to:", output_dir)
-        # Skip evaluation if a test fold has no complete splits.
+
+    # Skip evaluation if a test fold has no complete splits.
     empty = coverage.index[
         coverage["complete"] == 0
     ].tolist()

@@ -184,14 +184,29 @@ candidate results and no exclusions.
 
 The pilot uses separate grouped fold assignments.
 
-The current meta-dataset contains results for 10 of the 72
-benchmark tasks. The remaining 62 tasks account for 310 missing
-candidate results.
+## 8. Full benchmark evaluation
 
-Full evaluation is pending because one test fold currently has
-no complete results.
+The [full benchmark](reports/cc18-report.md) contains 360 candidate
+results across 72 tasks in 59 groups. XGBoost timed out on Devnagari-Script
+(task 167121) and CIFAR-10 (task 167124). Both tasks are excluded from
+training and evaluation, leaving 70 complete tasks in 57 groups.
 
-## 8. Usage and reproducibility
+Each fold trains the same DummyRegressor baseline on 56 tasks and
+tests it on 14. No dataset group crosses a fold boundary.
+
+| Metric | Group-level | Task-level |
+|---|---:|---:|
+| Mean regret | 0.0109 | 0.0121 |
+| Top-1 | 0.3889 | 0.3857 |
+| Top-3 | 0.7749 | 0.7571 |
+| NDCG@5 | 0.9938 | 0.9935 |
+| MAE | 0.1472 | 0.1452 |
+| RMSE | 0.1789 | 0.1739 |
+
+See the [summary](reports/meta-evaluation/full/summary.csv) and
+[per-split results](reports/meta-evaluation/full/per_split.csv).
+
+## 9. Usage and reproducibility
 
 Run the following commands from the repository root.
 
@@ -233,9 +248,12 @@ Reports are stored in `reports/meta-evaluation/full/` and
 | per_split.csv | Individual recommendations and metrics |
 | summary.csv | Aggregated evaluation metrics |
 
-The last two files are generated when all folds are evaluable.
+Custom tables use the same output directory as the selected scope.
+Each validated run clears previous metrics before writing new coverage.
+If any fold has no complete splits, the run skips evaluation and leaves
+only the fold assignments, coverage and exclusions.
 
-## 9. Testing
+## 10. Testing
 
 ```bash
 python -m pytest tests/test_meta_evaluation.py -v
@@ -243,6 +261,5 @@ python -m pytest tests/test_meta_evaluation.py -v
 
 Tests cover fold reproducibility, group isolation, training-only
 preprocessing, incomplete results, ties, hand-calculated metrics,
-result aggregation and cross-validation with known outcomes.
-
-All 24 meta-evaluation tests passed.
+result aggregation and cross-validation with known outcomes,
+and removal of stale metrics after a skipped run.

@@ -343,3 +343,27 @@ def test_modified_fold_plan(example_results):
         ValueError, match="Unexpected fold assignments"
     ):
         evaluate(plan, table, DummyRegressor, n_folds=2)
+
+
+def test_skipped_run_clears_previous_metrics(tmp_path, monkeypatch):
+    from src.meta_evaluation import __main__ as cli
+
+    monkeypatch.setattr(cli, "ROOT", tmp_path)
+    monkeypatch.setattr("sys.argv", ["meta_evaluation"])
+    cli.main()
+    output = tmp_path / "reports/meta-evaluation/full"
+    metrics = [output / name for name in ("summary.csv", "per_split.csv")]
+    assert all(path.is_file() for path in metrics)
+
+    table = pd.read_csv(DATA_DIR / "meta_dataset.csv")
+    folds = pd.read_csv(output / "folds.csv")
+    held_out = folds.loc[folds["fold"] == 1, "task_id"]
+    partial = tmp_path / "partial.csv"
+    table[~table["task_id"].isin(held_out)].to_csv(partial, index=False)
+    monkeypatch.setattr("sys.argv", ["meta_evaluation", "--table", str(partial)])
+    cli.main()
+
+    assert not any(path.exists() for path in metrics)
+    coverage = pd.read_csv(output / "coverage.csv", index_col="fold")
+    assert coverage.loc[1, "complete"] == 0
+    assert coverage.loc[1, "excluded"] == len(held_out)
