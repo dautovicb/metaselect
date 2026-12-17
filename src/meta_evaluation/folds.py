@@ -64,3 +64,73 @@ def assign_folds(inventory, n_folds=5):
     plan["fold"] = plan[GROUP].map(mapping)
 
     return plan.sort_values(SPLIT, ignore_index=True)
+
+def check_results(plan, table):
+    """Keep complete five-way splits and report unusable candidates."""
+
+    # Check that results belong to the same benchmark batch.
+    if "batch_id" in table and table["batch_id"].nunique(dropna=False) > 1:
+        raise ValueError("Expected one benchmark batch")
+
+    # Reject duplicate results and unknown algorithms.
+    if table.duplicated(PAIR).any():
+        raise ValueError("Duplicate candidate result")
+
+    if not table["algorithm"].isin(ALGORITHMS).all():
+        raise ValueError("Unknown algorithm")
+
+    # Generate all expected dataset-algorithm combinations.
+    candidates = pd.DataFrame({"algorithm": ALGORITHMS})
+    expected = plan.merge(candidates, how="cross")
+
+    # Match expected combinations with available results.
+    rows = expected.merge(
+        table,
+        on=KEYS + ["algorithm"],
+        how="left",
+        validate="one_to_one",
+        indicator=True,
+    )
+
+    if (rows["_merge"] == "both").sum() != len(table):
+        raise ValueError("Result does not match the inventory")
+
+    # Validate scores and identify failure reasons.
+    scores = pd.to_numeric(rows["macro_f1"], errors="coerce")
+
+    reason = rows["status"].astype("string").fillna("missing_status")
+    reason = reason.replace("", "missing_status")
+
+    ok = reason == "ok"
+
+    reason = reason.mask(
+        ok & ~scores.between(0, 1).fillna(False),
+        "invalid_score"
+    )
+
+    reason = reason.mask(
+        ok & rows["macro_f1"].isna(),
+        "missing_score"
+    )
+
+    reason = reason.mask(
+        rows["_merge"] == "left_only",
+        "missing_result"
+    )
+
+    rows["macro_f1"] = scores
+    rows["reason"] = reason
+    rows["valid"] = reason == "ok"
+
+    # Record excluded candidates and their failure reasons.
+    columns = KEYS + ["fold", "algorithm", "reason"]
+    issues = rows.loc[~rows["valid"], columns].copy()
+
+    # Keep only splits with five successful candidates.
+    complete = rows.groupby(SPLIT)["valid"].transform("all")
+
+    valid_rows = rows.loc[complete].drop(
+        columns=["_merge", "reason", "valid"]
+    )
+
+    return valid_rows.reset_index(drop=True), issues.reset_index(drop=True)
