@@ -382,14 +382,14 @@ replaces its CSV files.
 
 ### Pilot results
 
-We tried five models on ten datasets. Each row in [the table](data/processed/meta_dataset.csv)
+We tried five models on ten datasets. Each row in [the pilot table](reports/pilot/meta_dataset.csv)
 shows how one model did on one dataset. See the [short report](reports/pilot-report.md)
 for scores, times and limits.
 
 Rebuild the table from the saved results without training again.
 
 ```bash
-python -m src.meta_dataset reports/pilot
+python -m src.meta_dataset reports/pilot --pilot
 ```
 
 Use `training_data(table)` from `src.meta_dataset` to get the 14 training features

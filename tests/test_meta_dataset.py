@@ -20,10 +20,10 @@ def batch(tmp_path):
 
 
 def test_pilot_inputs_and_groups():
-    table = build_meta_dataset(PILOT)
+    table = build_meta_dataset(PILOT, pilot=True)
     inputs, scores = training_data(table)
     assert len(table) == 50
-    saved = ROOT / "data/processed/meta_dataset.csv"
+    saved = PILOT / "meta_dataset.csv"
     assert table.to_csv(index=False) == saved.read_text()
     assert table.dataset_group_id.nunique() == 6
     assert table[table.dataset_name.str.startswith("mfeat-")].dataset_group_id.nunique() == 1
@@ -41,7 +41,7 @@ def test_failure_stays_visible_but_has_no_target(batch, capsys):
     results.loc[0, ["macro_f1", "fit_seconds", "prediction_seconds"]] = None
     results.to_csv(batch / "results.csv", index=False)
 
-    table = build_meta_dataset(batch)
+    table = build_meta_dataset(batch, pilot=True)
     inputs, scores = training_data(table)
     assert len(table) == 50
     assert table.loc[0, "error"] == "Too slow"
@@ -59,6 +59,11 @@ def test_failure_stays_visible_but_has_no_target(batch, capsys):
     ("algorithm", "unknown"),
     ("configuration", "wrong_config"),
     ("batch_id", "other_batch"),
+    ("session_id", "other_session"),
+    ("prediction_file", None),
+    ("fit_seconds", -1),
+    ("prediction_seconds", None),
+    ("elapsed_seconds", float("inf")),
     ("macro_f1", None),
     ("macro_f1", 1.1),
     ("status", "error"),
@@ -68,7 +73,7 @@ def test_rejects_mismatched_results(batch, column, value):
     results.loc[0, column] = value
     results.to_csv(batch / "results.csv", index=False)
     with pytest.raises(ValueError):
-        build_meta_dataset(batch)
+        build_meta_dataset(batch, pilot=True)
 
 
 def test_duplicate_and_missing_results(batch):
@@ -76,7 +81,7 @@ def test_duplicate_and_missing_results(batch):
     for rows in [results.iloc[1:], pd.concat([results, results.iloc[:1]])]:
         rows.to_csv(batch / "results.csv", index=False)
         with pytest.raises(ValueError, match="one result per algorithm"):
-            build_meta_dataset(batch)
+            build_meta_dataset(batch, pilot=True)
 
 
 def test_same_split_name_with_different_rows(batch):
@@ -85,7 +90,7 @@ def test_same_split_name_with_different_rows(batch):
     metadata["experiment"]["collection_sha256"]["splits/task_3.json"] = "different"
     path.write_text(json.dumps(metadata))
     with pytest.raises(ValueError, match="different collection"):
-        build_meta_dataset(batch)
+        build_meta_dataset(batch, pilot=True)
 
 
 def test_missing_or_duplicate_feature_rows(tmp_path, monkeypatch):
@@ -98,7 +103,7 @@ def test_missing_or_duplicate_feature_rows(tmp_path, monkeypatch):
     for rows in [features.iloc[1:], pd.concat([features, features.iloc[:1]])]:
         rows.to_csv(tmp_path / "meta_features.csv", index=False)
         with pytest.raises(ValueError, match="no matching|not unique"):
-            build_meta_dataset(PILOT)
+            build_meta_dataset(PILOT, pilot=True)
 
 
 def test_unreadable_split_keeps_failures_but_cannot_supply_scores(batch):
@@ -107,15 +112,21 @@ def test_unreadable_split_keeps_failures_but_cannot_supply_scores(batch):
     metadata["experiment"]["collection_sha256"]["splits/task_3.json"] = None
     path.write_text(json.dumps(metadata))
     with pytest.raises(ValueError, match="different collection"):
-        build_meta_dataset(batch)
+        build_meta_dataset(batch, pilot=True)
 
-    results = pd.read_csv(batch / "results.csv", dtype={"stage": str})
+    results = pd.read_csv(batch / "results.csv", dtype={"stage": str, "error": str})
     chess = results.task_id == 3
     results.loc[chess, ["status", "stage"]] = ["invalid_input", "split"]
+    results.loc[chess, "error"] = "Missing split"
     results.loc[chess, ["macro_f1", "fit_seconds", "prediction_seconds"]] = None
     results.to_csv(batch / "results.csv", index=False)
 
-    table = build_meta_dataset(batch)
+    table = build_meta_dataset(batch, pilot=True)
     inputs, scores = training_data(table)
     assert (table.status == "invalid_input").sum() == 5
     assert len(inputs) == len(scores) == 45
+
+
+def test_pilot_alone_cannot_pass_as_full_collection():
+    with pytest.raises(ValueError, match="one result per algorithm for task 28"):
+        build_meta_dataset(PILOT)

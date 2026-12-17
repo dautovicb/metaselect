@@ -27,7 +27,7 @@ small to tell us which model will work best on new data.
 
 ## How to use the table
 
-Each [row](../data/processed/meta_dataset.csv) pairs one model with the 14 features
+Each [row](pilot/meta_dataset.csv) pairs one model with the 14 features
 of its training split. Use those features and the model name to predict `macro_f1`.
 IDs, names, settings and times stay out of the inputs. Keep each `dataset_group_id`
 together when splitting the table for evaluation.
@@ -55,5 +55,5 @@ on the Colab runtime and copied the batch to Drive after the run. For the full
 run, save directly to Drive so a runtime reset cannot erase progress.
 
 To rebuild the table from the [results](pilot/results.csv) and
-[settings](pilot/metadata.json), run `python -m src.meta_dataset reports/pilot`.
+[settings](pilot/metadata.json), run `python -m src.meta_dataset reports/pilot --pilot`.
 The separate batch archive holds the prediction files referenced in the results.
