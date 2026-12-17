@@ -1,9 +1,10 @@
-"""Pair the ten pilot datasets with their measured model scores."""
+"""Pair training features with measured model scores for CC18 or the pilot."""
 
 import argparse
 import json
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from .benchmark import ALGORITHMS, ROOT
@@ -27,9 +28,9 @@ def training_data(table):
     return successful[INPUT_COLUMNS], successful[TARGET_COLUMN]
 
 
-def validate_meta_dataset(table, metadata):
+def validate_meta_dataset(table, metadata, tasks):
     # the protocol uses one fixed configuration per algorithm on each split.
-    for task in PILOT_TASKS:
+    for task in tasks:
         names = table.loc[table.task_id == task, "algorithm"]
         if len(names) != len(ALGORITHMS) or set(names) != set(ALGORITHMS):
             raise ValueError(f"Expected one result per algorithm for task {task}")
@@ -45,17 +46,38 @@ def validate_meta_dataset(table, metadata):
         if row["configuration"] != name or name not in metadata["configurations"]:
             raise ValueError(f"Unexpected configuration for task {row['task_id']}")
 
+    if table.run_id.isna().any() or not table.run_id.is_unique:
+        raise ValueError("Missing or duplicate run ID")
+    if not table.session_id.isin(metadata["sessions"]).all():
+        raise ValueError("Unknown benchmark session")
+
     ok = table.status == "ok"
+    times = table[["fit_seconds", "prediction_seconds"]]
+    if not np.isfinite(times[ok]).all().all() or (times[ok] < 0).any().any():
+        raise ValueError("Successful runs need valid fit and prediction times")
+    if not np.isfinite(table.elapsed_seconds).all() or (table.elapsed_seconds < 0).any():
+        raise ValueError("Invalid elapsed time")
+    if table.loc[ok, "prediction_file"].isna().any():
+        raise ValueError("Missing prediction file name")
+    if times[~ok].notna().any().any() or table.loc[~ok, "error"].isna().any():
+        raise ValueError("Failed runs need a reason and empty phase times")
     if not table.loc[ok, TARGET_COLUMN].between(0, 1).all():
         raise ValueError("Successful runs need a score between zero and one")
     if table.loc[~ok, TARGET_COLUMN].notna().any():
         raise ValueError("Failed runs must have an empty score")
 
 
-def build_meta_dataset(batch):
+def build_meta_dataset(batch, *, pilot=False):
     metadata = json.loads((batch / "metadata.json").read_text())
     results = pd.read_csv(batch / "results.csv", dtype={"model_seed": "Int64"})
-    results = results[results.task_id.isin(PILOT_TASKS)]
+    if pilot:
+        tasks = PILOT_TASKS
+        results = results[results.task_id.isin(tasks)]
+    else:
+        tasks = json.loads((DATA_DIR / "run_metadata.json").read_text())["suite_task_ids"]
+        if not results.task_id.isin(tasks).all():
+            raise ValueError("Unexpected task outside the suite")
+
     keys = list(IDENTITY)
     columns = keys + ["dataset_name", "dataset_group_id", "total_n_classes"]
     inventory = pd.read_csv(DATA_DIR / "benchmark_inventory.csv", usecols=columns)
@@ -66,12 +88,12 @@ def build_meta_dataset(batch):
     if len(table) != len(results):
         raise ValueError("A result has no matching inventory or feature row")
 
-    validate_meta_dataset(table, metadata)
+    validate_meta_dataset(table, metadata, tasks)
     # two collections can use the same split name for different rows.
     hashes = metadata["experiment"]["collection_sha256"]
-    for name in ["dataset_summary.csv", *table.split_file.unique()]:
+    for name in ["dataset_summary.csv", "run_metadata.json", *table.split_file.unique()]:
         # an unreadable split has no hash. only its failure records are valid.
-        if hashes[name] is None and name != "dataset_summary.csv":
+        if hashes[name] is None and name in table.split_file.values:
             rows = table[table.split_file == name]
             if (rows.status == "invalid_input").all() and (rows.stage == "split").all():
                 continue
@@ -92,19 +114,30 @@ def summarize_results(table):
     print("Outcomes by algorithm")
     print(pd.crosstab(table.algorithm, table.status))
     print("Splits excluded from comparisons", len(table[~complete].drop_duplicates(SPLIT)))
-    print("Means on complete splits")
-    measures = [TARGET_COLUMN, "fit_seconds", "prediction_seconds", "elapsed_seconds"]
-    print(table[complete].groupby("algorithm")[measures].mean().to_string())
+    eligible = table[complete]
+    print("Eligible tasks", eligible.task_id.nunique())
+    print("Eligible groups", eligible.dataset_group_id.nunique())
+    # equal scores share first place. count each tied winner once.
+    best = eligible.groupby(SPLIT).macro_f1.transform("max")
+    scores = eligible.groupby("algorithm").macro_f1.describe()
+    scores["wins"] = eligible[eligible.macro_f1 == best].algorithm.value_counts()
+    print("Macro-F1 on complete splits, including tied wins")
+    print(scores.fillna({"wins": 0}).to_string())
+    print("Mean seconds per algorithm")
+    times = ["fit_seconds", "prediction_seconds", "elapsed_seconds"]
+    print(table.groupby("algorithm")[times].mean().to_string())
     print("Total seconds across all runs", table.elapsed_seconds.sum())
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("batch", type=Path, help="folder with results.csv and metadata.json")
-    parser.add_argument("--output", type=Path, default=DATA_DIR / "meta_dataset.csv")
+    parser.add_argument("--pilot", action="store_true", help="only the original ten tasks")
+    parser.add_argument("--output", type=Path)
     args = parser.parse_args()
-    table = build_meta_dataset(args.batch)
-    table.to_csv(args.output, index=False)
+    table = build_meta_dataset(args.batch, pilot=args.pilot)
+    folder = ROOT / "reports/pilot" if args.pilot else DATA_DIR
+    table.to_csv(args.output or folder / "meta_dataset.csv", index=False)
     summarize_results(table)
 
 
