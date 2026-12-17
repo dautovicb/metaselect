@@ -1,23 +1,60 @@
 """Generate grouped evaluation folds and coverage reports."""
-
+import argparse
+from pathlib import Path
 import pandas as pd
+from sklearn.dummy import DummyRegressor
 
 from ..benchmark import ROOT
-from ..meta_dataset import DATA_DIR, SPLIT
+from ..meta_dataset import DATA_DIR, SPLIT, PILOT_TASKS
 from .folds import assign_folds, check_results
+from . import evaluate
+from .metrics import summarize
 
 
 def main():
 
+    parser = argparse.ArgumentParser(description=__doc__)
+
+    parser.add_argument(
+        "--pilot",
+        action="store_true",
+        help="Use the ten pilot tasks"
+    )
+
+    parser.add_argument(
+        "--table",
+        type=Path,
+        default=DATA_DIR / "meta_dataset.csv"
+    )
+
+    args = parser.parse_args()
+
     # Load the benchmark inventory and meta-dataset.
     inventory = pd.read_csv(DATA_DIR / "benchmark_inventory.csv")
-    table = pd.read_csv(DATA_DIR / "meta_dataset.csv")
+    table = pd.read_csv(args.table)
+
+    # Keep pilot assignments separate from the full benchmark.
+    scope = "full"
+
+    if args.pilot:
+        scope = "pilot"
+
+        inventory = inventory[
+            inventory["task_id"].isin(PILOT_TASKS)
+        ]
+
+        table = table[
+            table["task_id"].isin(PILOT_TASKS)
+        ]
+
+        if set(inventory["task_id"]) != set(PILOT_TASKS):
+            parser.error("Pilot tasks missing from inventory")
 
     # Generate five grouped folds.
     plan = assign_folds(inventory)
 
     # Create the output directory.
-    output_dir = ROOT / "reports/meta-evaluation/full"
+    output_dir = ROOT / "reports/meta-evaluation" /scope
     output_dir.mkdir(parents=True, exist_ok=True)
 
     # Save reproducible fold assignments.
@@ -52,6 +89,7 @@ def main():
     coverage.to_csv(output_dir / "coverage.csv")
 
     # Display the evaluation summary.
+    print("Evaluation scope:", scope)
     print("Total tasks:", len(plan))
     print("Total groups:", plan["dataset_group_id"].nunique())
 
@@ -72,6 +110,26 @@ def main():
         print(pd.crosstab(issues["algorithm"], issues["reason"]))
 
     print("\nReports saved to:", output_dir)
+        # Skip evaluation if a test fold has no complete splits.
+    empty = coverage.index[
+        coverage["complete"] == 0
+    ].tolist()
+
+    if empty:
+        print("Evaluation skipped. Empty test folds:", empty)
+        return
+
+    # Predict each algorithm's mean score on the training folds.
+    results, _ = evaluate(plan, table, DummyRegressor)
+
+    summary = summarize(results)
+
+    # Save individual and aggregated evaluation results.
+    results.to_csv(output_dir / "per_split.csv", index=False)
+    summary.to_csv(output_dir / "summary.csv")
+
+    print("\nEvaluation results (training mean per algorithm):")
+    print(summary.to_string(float_format="{:.4f}".format))
 
 
 if __name__ == "__main__":

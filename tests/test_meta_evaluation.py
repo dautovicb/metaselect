@@ -1,5 +1,6 @@
 import pandas as pd
 import pytest
+from sklearn.dummy import DummyRegressor
 
 import numpy as np
 from src.meta_evaluation import preprocess, evaluate
@@ -100,6 +101,7 @@ def test_complete_results(example_results):
     ("ok", -0.1, "invalid_score"),
     (None, 0.85, "missing_status"),
 ])
+
 def test_invalid_candidate(example_results, status, score, reason):
     plan, table = example_results
 
