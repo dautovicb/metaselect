@@ -1,10 +1,16 @@
 import pandas as pd
 import pytest
 
+import numpy as np
+from src.meta_evaluation import preprocess, evaluate
+
 from src.benchmark import ROOT, ALGORITHMS
 from src.meta_dataset import DATA_DIR, SPLIT
 from src.meta_evaluation.folds import assign_folds, check_results
 from src.meta_evaluation.metrics import split_metrics, summarize
+from sklearn.dummy import DummyRegressor
+from src.meta_features import FEATURE_COLUMNS
+
 
 @pytest.fixture
 def inventory():
@@ -217,3 +223,121 @@ def test_metric_aggregation():
     assert summary.loc["group_macro", "regret"] == pytest.approx(0.055)
     assert summary.loc["task_macro", "regret"] == pytest.approx(0.04)
     assert summary.loc["group_macro", "rmse"] == pytest.approx(0.15)
+
+def test_preprocessing_uses_training_data_only():
+
+    train = [
+        [1, np.nan],
+        [3, np.nan]
+    ]
+
+    test = [
+        [np.nan, np.nan],
+        [5, 7]
+    ]
+
+    x_train, x_test = preprocess(train, test)
+
+    expected_train = [
+        [-1, 0],
+        [1, 0]
+    ]
+
+    expected_test = [
+        [0, 0],
+        [3, 7]
+    ]
+
+    np.testing.assert_allclose(x_train, expected_train)
+    np.testing.assert_allclose(x_test, expected_test)
+
+def test_full_evaluation(inventory):
+
+    plan = assign_folds(inventory)
+
+    features = pd.read_csv(DATA_DIR / "meta_features.csv")
+
+    # Synthetic scores with Random Forest as the known winner.
+    candidates = pd.DataFrame({
+        "algorithm": ALGORITHMS,
+        "macro_f1": [0.25, 0.50, 0.00, 1.00, 0.75],
+    })
+
+    table = plan.drop(columns="fold").merge(
+        features[SPLIT + FEATURE_COLUMNS],
+        on=SPLIT
+    )
+
+    table = table.merge(candidates, how="cross")
+
+    table["status"] = "ok"
+
+    results, issues = evaluate(
+        plan, table, DummyRegressor
+    )
+
+    assert issues.empty
+    assert len(results) == 72
+    assert not results.duplicated(SPLIT).any()
+
+    assert results["recommendation"].eq("random_forest").all()
+    assert results["regret"].eq(0).all()
+
+def test_training_uses_only_other_fold(example_results):
+
+    plan, table = example_results
+
+    # Create synthetic meta-features.
+    for column in FEATURE_COLUMNS:
+        table[column] = 1.0
+
+    # Task 1 favours KNN, task 2 favours Random Forest.
+    table["macro_f1"] = 0.0
+
+    task1 = table["task_id"] == 1
+    task2 = table["task_id"] == 2
+
+    table.loc[
+        task1 & (table["algorithm"] == "knn"),
+        "macro_f1"
+    ] = 1.0
+
+    table.loc[
+        task2 & (table["algorithm"] == "random_forest"),
+        "macro_f1"
+    ] = 0.8
+
+    results, issues = evaluate(
+        plan, table, DummyRegressor, n_folds=2
+    )
+
+    picks = results.set_index("task_id")["recommendation"]
+
+    assert issues.empty
+    assert picks[1] == "random_forest"
+    assert picks[2] == "knn"
+
+
+def test_empty_test_fold(example_results):
+
+    plan, table = example_results
+
+    # Remove one candidate from the first task.
+    table = table.drop(index=0)
+
+    with pytest.raises(
+        ValueError, match="No complete test splits"
+    ):
+        evaluate(plan, table, DummyRegressor, n_folds=2)
+
+def test_modified_fold_plan(example_results):
+
+    plan, table = example_results
+
+    # Modify an existing fold assignment.
+    plan.loc[0, "fold"] = 2
+
+    with pytest.raises(
+        ValueError, match="Unexpected fold assignments"
+    ):
+        evaluate(plan, table, DummyRegressor, n_folds=2)
