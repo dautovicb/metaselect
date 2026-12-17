@@ -380,17 +380,20 @@ features and scores to the corresponding training partitions.
 Keep each collection in its own folder. Collecting again in the same folder
 replaces its CSV files.
 
-### Pilot results
+### Results for all 72 tasks
 
-We tried five models on ten datasets. Each row in [the pilot table](reports/pilot/meta_dataset.csv)
-shows how one model did on one dataset. See the [short report](reports/pilot-report.md)
-for scores, times and limits.
+We tried five models on each task. [The table](data/processed/meta_dataset.csv)
+has 360 rows. Two runs timed out. The other 358 have a score.
+The [short report](reports/cc18-report.md) shows which models won and how long they took.
 
-Rebuild the table from the saved results without training again.
+Rebuild the table from saved results without training again.
 
 ```bash
-python -m src.meta_dataset reports/pilot --pilot
+python -m src.meta_dataset reports/cc18
 ```
+
+The [ten-task pilot](reports/pilot-report.md) is saved separately.
+Use `python -m src.meta_dataset reports/pilot --pilot` to rebuild it.
 
 Use `training_data(table)` from `src.meta_dataset` to get the 14 training features
 and the model name as inputs. The score to predict is `macro_f1`. Failed runs stay

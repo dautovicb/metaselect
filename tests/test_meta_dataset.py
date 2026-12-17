@@ -130,3 +130,27 @@ def test_unreadable_split_keeps_failures_but_cannot_supply_scores(batch):
 def test_pilot_alone_cannot_pass_as_full_collection():
     with pytest.raises(ValueError, match="one result per algorithm for task 28"):
         build_meta_dataset(PILOT)
+
+
+def test_full_suite_matches_saved_table(capsys):
+    table = build_meta_dataset(ROOT / "reports/cc18")
+    assert table.to_csv(index=False) == (meta_dataset.DATA_DIR / "meta_dataset.csv").read_text()
+    assert len(table) == 360
+    assert table.task_id.nunique() == 72
+    assert table.dataset_group_id.nunique() == 59
+    assert not table.duplicated(["task_id", "split_id", "algorithm"]).any()
+
+    inputs, scores = training_data(table)
+    assert list(inputs) == FEATURE_COLUMNS + ["algorithm"]
+    assert len(inputs) == len(scores) == 358
+    assert scores.between(0, 1).all()
+    failures = table[table.status != "ok"]
+    assert set(failures.task_id) == {167121, 167124}
+    assert failures.status.eq("timeout").all()
+    assert failures.algorithm.eq("xgboost").all()
+    assert failures.macro_f1.isna().all()
+
+    summarize_results(table)
+    summary = capsys.readouterr().out
+    assert "Eligible tasks 70" in summary
+    assert "Eligible groups 57" in summary
