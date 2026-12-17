@@ -1,13 +1,32 @@
 # OpenML-CC18 benchmark
 
-We saved all **360 outcomes** across 72 tasks and 59 groups. The [table](../data/processed/meta_dataset.csv)
-has **358 scores** for training. All five models finished on **70 tasks in 57 groups**.
+We ran five models on 72 tasks in 59 groups. The [table](../data/processed/meta_dataset.csv)
+has **360 attempts and 358 scores**. XGBoost had the highest average score.
+Random Forest finished every task and had the highest median score.
+
+## Why two scores are blank
+
+Each model had 30 minutes per task. XGBoost was still training when time ran
+out on these two tasks. Both used one CPU thread.
+
+| Task | Training rows | Inputs per row | Possible answers |
+| --- | ---: | ---: | ---: |
+| Devnagari-Script (167121) | 73,600 | 1,024 | 46 |
+| CIFAR-10 (167124) | 48,000 | 3,072 | 10 |
+
+Both tasks had a lot of data to process. The logs tell us when training stopped
+but do not show which step took the most time. We saved the reason and total
+time. A zero would mean we measured a score, so we left both scores blank.
+
+The other four models finished both tasks. We can use all **358 scores** to
+train the recommender. To compare the five models fairly, we use the same
+**70 tasks in 57 groups** where all five finished.
 
 ## Scores and time
 
-Higher macro-F1 is better. Scores and wins cover the same 70 tasks, with equal
-weight per task. The middle 50% runs from the 25th to the 75th percentile.
-Three tasks had ties for first place. Each winner gets a win, giving 73 wins in total.
+Higher macro-F1 is better. Each task counts once. Three tasks had a tie for
+first place. Each tied model gets a win, so there are 73 wins in total.
+The middle 50% shows the range between the 25th and 75th percentiles.
 
 | Model | Mean F1 | Median F1 | Middle 50% | Wins | Timeouts | Mean seconds per attempt |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -17,25 +36,23 @@ Three tasks had ties for first place. Each winner gets a win, giving 73 wins in 
 | Decision Tree | 0.7623 | 0.7951 | 0.6526–0.8934 | 2 | 0 | 9.46 |
 | Logistic Regression | 0.7619 | 0.7862 | 0.6255–0.9400 | 16 | 0 | 23.10 |
 
-Times cover all 72 attempts per model, including worker startup and timeouts.
-XGBoost had the highest average score. Random Forest had the highest median and
-finished every task. On MNIST, Random Forest scored 0.9669 in 64 seconds and
-XGBoost scored 0.9666 in 494 seconds.
+Times include all 72 attempts per model, including startup and timeouts.
+On MNIST, Random Forest scored 0.9669 in 64 seconds and XGBoost scored
+0.9666 in 494 seconds.
 
 ## Checks and limits
 
-- XGBoost reached 30 minutes during fitting on Devnagari-Script (167121) and CIFAR-10 (167124).
-  Both rows keep the reason and elapsed time. Scores and phase times are blank.
-  Logistic Regression reached 1,000 iterations on CIFAR-10. Its valid score carries a warning.
-- All 358 successful runs had valid timings. We matched 844,425 predictions to
-  the saved test positions and reproduced every score exactly. Resuming left
-  the results file unchanged. We found no duplicate runs or unmatched rows.
+- We checked all 844,425 predictions against the saved test rows. All 358 scores
+  matched exactly. Every finished run had valid times. Resuming the run left
+  the results unchanged. Every model had one result per task.
+- Logistic Regression reached its limit of 1,000 steps on CIFAR-10. It still
+  made predictions, so we kept its score and the warning.
 - Eight tasks have no numeric columns, so skewness and correlation are blank.
   Task 125920 has one numeric column, so only correlation is blank. These 17 gaps
-  repeat across five models, giving 85 empty feature cells. Keep them blank until training.
-- Use the 14 training features and algorithm name to predict macro-F1. Keep related
-  tasks together by `dataset_group_id` during evaluation. One holdout per task
-  cannot establish how well a future recommender will work on new datasets.
+  repeat across five models. Leave the 85 cells blank until training.
+- Use the 14 facts about the training data and the model name to predict
+  `macro_f1`. Keep related tasks together by `dataset_group_id` when testing.
+  We used one split per task. We still need to test the recommender on new data.
 
 ## Reproduce
 
@@ -49,15 +66,15 @@ The [pilot](pilot-report.md) suggested 28 minutes at the same pace. We reused it
 predictions. The remaining 310 attempts took 2 h 38 min 21 s in one Colab session.
 CIFAR-10 and Devnagari-Script alone took about 98 minutes.
 
-Run the first command twice in Colab to train and check resume. The last command
-rebuilds the table locally from the [results](cc18/results.csv) and [settings](cc18/metadata.json).
+Run the first command in Colab. Run it again to check that it skips saved runs.
+The second command rebuilds the table locally from the saved [results](cc18/results.csv)
+and [settings](cc18/metadata.json).
 
 ```bash
 python -m src.benchmark --all --output /content/drive/MyDrive/metaselect-results
 python -m src.meta_dataset reports/cc18
 ```
 
-The run saved each new result in the private Colab notebook output. The private
-university Drive archive `metaselect-cc18-21eb0de2b86915ff1b81.zip` holds the
+The private university Drive archive `metaselect-cc18-21eb0de2b86915ff1b81.zip` holds the
 complete batch, including `predictions/<run_id>.json`. Extract it under
 `data/benchmarks/` and use the notebook's score check on that batch.
