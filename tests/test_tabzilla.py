@@ -4,8 +4,25 @@ from types import SimpleNamespace
 import pandas as pd
 import pytest
 
+from src import tabzilla
 from src.datasets import loader
 from src.datasets.groups import assign_dataset_groups
+
+
+def test_duplicate_ids_checksums_and_reordered_content(monkeypatch):
+    def sample(row, cache):
+        order = [1, 0] if row["task_id"] == 4 else [0, 1]
+        labels = [1, 1] if row["task_id"] == 5 else [1, 0]
+        return pd.DataFrame({"x": [10, 20]}).iloc[order], pd.Series(labels).iloc[order]
+
+    monkeypatch.setattr(tabzilla, "load_saved_task", sample)
+    rows = [dict(task_id=i, dataset_id=d, dataset_md5=md5, total_n_samples=2,
+                 total_n_features=1)
+            for i, d, md5 in [(1, 10, "a"), (2, 10, ""), (3, 30, "a"),
+                              (4, 40, ""), (5, 50, "")]]
+    assert tabzilla.deduplicate(rows, None) == {
+        2: (1, "dataset_id"), 3: (1, "dataset_md5"), 4: (1, "same labeled rows"),
+    }
 
 
 def test_expanded_families_leave_cc18_groups_unchanged():
