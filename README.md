@@ -511,16 +511,28 @@ Keep the same file when extending that experiment.
 
 ### Train on Colab
 
-1. Open [benchmark_colab.ipynb](notebooks/benchmark_colab.ipynb) in Colab with
-   a CPU runtime and mount Google Drive.
-2. Run the checkout cell to clone the public GitHub repository.
-   The checkout uses `issue-3-benchmark-runner` until the runner is merged into
-   `main`. Save the printed commit ID to reproduce the checkout.
-3. Install the dependencies with the next cell. Start with `tasks = [3]`, run
-   the training cell, then inspect the results and verify the score calculations.
-4. Set `tasks = None` and rerun the selection and training cells for all tasks.
+1. Open [benchmark_colab.ipynb](notebooks/benchmark_colab.ipynb) with a CPU
+   runtime and connect Google Drive. Save the commit ID printed during checkout.
+   The isolated environment pins Python 3.13.9 and XGBoost 3.4.1.
+2. Run the default TabZilla smoke test on Iris, Sonar, Dermatology, Colic and
+   Mushroom. Inspect the 25 outcomes and run the score verification cell.
+3. After checking the smoke test, set `tasks = None` and repeat steps 4–6 of
+   the notebook. The task list comes from the 96 `added` entries in the
+   [decision ledger](data/tabzilla/decisions.csv). The full target is **480
+   outcomes**, including recorded failures. The runner skips completed pairs,
+   leaving 455 after a completed smoke test. Avoid `--all` on the TabZilla
+   command line because it includes the original 72 tasks as well.
+4. After a reset, set `revision` to the same commit ID, restore the selection
+   and rerun the notebook. Keep dependencies and overrides fixed. Confirm the
+   printed batch directory matches. Use only one running notebook per batch.
 
-The notebook keeps the OpenML cache in `My Drive/metaselect-openml` and results
-in `My Drive/metaselect-results`. After a reset, rerun the cells with the same
-commit ID in `revision` and the same overrides. The runner skips saved outcomes
-and reuses cached datasets. No separate collection run or archive is needed.
+The notebook stores the OpenML cache in `My Drive/metaselect-openml` and the
+new batches in `My Drive/metaselect-results/tabzilla/<batch_id>`. Keep the
+whole batch including metadata, predictions and verified splits for issue #28.
+See [TabZilla benchmark preparation](tabzilla-collection.md#benchmark-readiness)
+for split restoration and memory limits. No collection run is required.
+
+For CC18, set `collection = "cc18"` and `tasks = [3]` or `None` for all 72
+tasks. This uses the original split files and `My Drive/metaselect-results`.
+Changes to runner code or protocol create a new batch. Use the original
+checkout and environment to resume a historical run.
