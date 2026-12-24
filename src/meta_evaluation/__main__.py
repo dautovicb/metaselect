@@ -5,6 +5,7 @@ from functools import partial
 from pathlib import Path
 import pandas as pd
 import sklearn
+import xgboost
 from sklearn.base import is_classifier
 
 from ..benchmark import ALGORITHMS, ROOT
@@ -13,6 +14,7 @@ from ..meta_dataset import DATA_DIR, SPLIT, PILOT_TASKS
 from .folds import assign_folds, check_results
 from . import evaluate
 from .metrics import summarize
+from .regression import PARAMETERS, evaluate_regression, score_errors
 from .strategies import STRATEGIES, make_recommender
 
 
@@ -73,7 +75,7 @@ def main():
 
     # Invalidate previous metrics before publishing new coverage, even if
     # this run skips evaluation or fails during model fitting.
-    for name in ("per_split.csv", "summary.csv", "settings.json"):
+    for name in ("per_split.csv", "summary.csv", "settings.json", "predictions.csv", "score_errors.csv"):
         (output_dir / name).unlink(missing_ok=True)
 
     if not folds_path.exists():
@@ -143,12 +145,24 @@ def main():
         )
         summaries[name] = summarize(results[name])
 
+    predictions, results["xgb_regressor"] = evaluate_regression(plan, table)
+    summaries["xgb_regressor"] = summarize(results["xgb_regressor"])
+    errors = score_errors(predictions)
+    print("\nXGBRegressor measured scores:", errors["measured"])
+    print("Excluded candidates:", errors["excluded"])
+    print(f"MAE: {errors['mae']:.4f}, RMSE: {errors['rmse']:.4f}")
+    predictions.to_csv(output_dir / "predictions.csv", index=False)
+    pd.DataFrame([errors]).to_csv(output_dir / "score_errors.csv", index=False)
+
     per_split = pd.concat(results, names=["method"]).reset_index(level="method")
     summary = pd.concat(summaries, names=["method", "weighting"])
+    summary["tasks"] = complete["task_id"].nunique()
+    summary["groups"] = complete["dataset_group_id"].nunique()
     per_split.to_csv(output_dir / "per_split.csv", index=False)
     summary.to_csv(output_dir / "summary.csv")
 
     settings = {
+        "xgboost_version": xgboost.__version__,
         "sklearn_version": sklearn.__version__,
         "algorithm_order": ALGORITHMS,
         "features": FEATURE_COLUMNS,
@@ -156,6 +170,11 @@ def main():
             name: {"estimator": type(model).__name__, "parameters": model.get_params()}
             for name, model in STRATEGIES.items()
         },
+    }
+    settings["methods"]["xgb_regressor"] = {
+        "estimator": "XGBRegressor",
+        "parameters": PARAMETERS,
+        "algorithm_encoding": "one-hot in algorithm_order",
     }
     (output_dir / "settings.json").write_text(json.dumps(settings, indent=2) + "\n")
 

@@ -34,9 +34,8 @@ def preprocess(train, test):
 
     return x_train, x_test
 
-def evaluate(plan, table, model_factory, *, predict_scores=True, n_folds=5):
-    """Evaluate a fresh recommender on each held-out fold."""
 
+def validate_plan(plan, n_folds):
     # Validate the saved fold assignments.
     expected = assign_folds(plan, n_folds)
 
@@ -46,6 +45,12 @@ def evaluate(plan, table, model_factory, *, predict_scores=True, n_folds=5):
 
     if not expected.equals(saved):
         raise ValueError("Unexpected fold assignments")
+
+
+def evaluate(plan, table, model_factory, *, predict_scores=True, n_folds=5):
+    """Evaluate a fresh recommender on each held-out fold."""
+
+    validate_plan(plan, n_folds)
 
     # Keep only complete five-way comparisons.
     rows, issues = check_results(plan, table)

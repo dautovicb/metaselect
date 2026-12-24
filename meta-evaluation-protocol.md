@@ -44,8 +44,9 @@ No group appears in multiple folds. Assignments are saved in
 
 ## 3. Candidate eligibility
 
-Only splits with five successful candidates are included in
-training and evaluation.
+The three baselines train on complete splits. XGBRegressor trains on
+each successful candidate, including those on incomplete splits. All four
+methods use the same complete splits for recommendation metrics.
 
 Each candidate must have an `ok` status and a valid macro-F1
 score between 0 and 1.
@@ -73,7 +74,7 @@ Evaluation is skipped if any test fold has no complete splits.
 
 ## 4. Preprocessing
 
-Each split is represented by 14 meta-features and five observed
+Each split has 14 meta-features and up to five observed
 macro-F1 scores in the candidate order defined in the
 [benchmark protocol](benchmark-protocol.md).
 
@@ -167,7 +168,7 @@ square root.
 
 ## 7. Recommendation strategies
 
-Each method uses the same saved folds and complete splits. The evaluator
+Each method uses the same saved folds. The evaluator
 creates a fresh estimator for each fold.
 
 | Method | How it ranks candidates |
@@ -175,6 +176,7 @@ creates a fresh estimator for each fold.
 | Single Best Algorithm (`single_best`) | A mean DummyRegressor estimates each candidate's average macro-F1 on training splits. The highest mean wins. |
 | Most frequent winner (`most_frequent`) | A DummyClassifier with `strategy="prior"` ranks by training win frequency. Its first choice is the most frequent winner. |
 | Random Forest (`random_forest`) | A RandomForestClassifier with 100 trees and seed 42 ranks by predicted winner probability from the 14 training meta-features. |
+| XGBoost regression (`xgb_regressor`) | One XGBRegressor predicts macro-F1 for each candidate on the held-out dataset. The highest prediction wins. |
 
 For both classifiers, each training split contributes one label. If several
 candidates tie for the highest observed macro-F1, the first in benchmark
@@ -186,21 +188,41 @@ wins receive zero probability and retain their place in the candidate set.
 On held-out splits, **Top-1 is winner accuracy** and accepts any tied winner.
 The Virtual Best Algorithm is the highest observed macro-F1 on that split
 (`best_macro_f1`). It provides the reference for regret and never makes a
-recommendation. Only Single Best predicts macro-F1, so the classifier rows
-leave MAE and RMSE blank.
+recommendation. Single Best and XGBRegressor predict macro-F1. The two
+classifiers leave MAE and RMSE blank.
+
+### How XGBoost scores candidates
+
+The [regression evaluator](src/meta_evaluation/regression.py) keeps one row
+per dataset split and algorithm. The target is the measured macro-F1.
+It appends five one-hot indicators to the 14 preprocessed features in the
+benchmark order above. For example, KNN adds `[0, 1, 0, 0, 0]`. These 19
+inputs let a single model share information across algorithms and learn
+interactions with dataset characteristics. Missing results reuse the
+split's features for prediction and have blank observed scores.
+
+The squared-error objective targets continuous scores and penalizes large
+misses. Depth 3 limits tree complexity given the small number of independent
+datasets. A learning rate of 0.05 spreads updates over 100 trees. We fixed
+these choices before evaluation without tuning on held-out folds. Histogram
+splits, one worker and seed 42 keep the implementation reproducible.
+Scores are ranked directly without rounding or clipping.
 
 ## 8. Pilot and full benchmark results
 
 The [pilot](reports/meta-evaluation/pilot/summary.csv) checks the evaluation
 procedure on 10 tasks across six groups with 50 successful candidate results.
-It has its own grouped fold assignments.
+It has its own grouped fold assignments. XGBRegressor achieved 0.0173
+group-weighted regret and 0.2000 Top-1. Across the 50 scores its MAE was
+0.3279 and RMSE was 0.3451. The pilot and full runs use different test sets,
+so their difference does not isolate the effect of training size.
 
 The [full benchmark](reports/cc18-report.md) contains 360 candidate
 results across 72 tasks in 59 groups. XGBoost timed out on Devnagari-Script
-(task 167121) and CIFAR-10 (task 167124). Both tasks are excluded from
-training and evaluation, leaving 70 complete tasks in 57 groups.
+(task 167121) and CIFAR-10 (task 167124). The comparison
+therefore covers 70 complete tasks in 57 groups.
 
-Each method trains on 56 tasks and tests on 14 per fold. No dataset group
+Each baseline trains on 56 tasks and tests on 14 per fold. No dataset group
 crosses a fold boundary.
 
 The [evaluator](src/meta_evaluation/__init__.py) groups the 350 eligible
@@ -210,7 +232,7 @@ gives 70 feature rows and 70 matching score rows.
 
 For fold 1, the evaluator trains on folds 2–5 and saves predictions only
 for fold 1. Repeating this for all five folds gives each task one held-out
-prediction per method, or 210 rows in `per_split.csv`. Single Best chooses
+prediction per method, or 280 rows in `per_split.csv`. Single Best chooses
 one algorithm per training set. XGBoost had the highest training mean in
 all five full folds. In the pilot, Logistic Regression led in fold 5.
 
@@ -219,14 +241,31 @@ all five full folds. In the pilot, Logistic Regression led in fold 5.
 | Group | Single Best | 0.0109 | 0.3889 | 0.7749 | 0.9938 | 0.1472 | 0.1789 |
 | Group | Most frequent | 0.0143 | 0.3450 | 0.9386 | 0.9931 | — | — |
 | Group | Random Forest | 0.0239 | 0.4035 | 0.8070 | 0.9895 | — | — |
+| Group | XGBRegressor | 0.0130 | 0.4064 | 0.8450 | 0.9942 | 0.1553 | 0.2056 |
 | Task | Single Best | 0.0121 | 0.3857 | 0.7571 | 0.9935 | 0.1452 | 0.1739 |
 | Task | Most frequent | 0.0165 | 0.3000 | 0.9143 | 0.9928 | — | — |
 | Task | Random Forest | 0.0227 | 0.3857 | 0.8000 | 0.9899 | — | — |
+| Task | XGBRegressor | 0.0143 | 0.4000 | 0.8143 | 0.9937 | 0.1482 | 0.1952 |
 
 Single Best achieved the lowest mean regret under both weightings.
-Random Forest picked a winner slightly more often with equal group weights,
-but its mistakes cost more macro-F1 on average. In this comparison, using
-dataset characteristics to predict the winner did not improve mean regret.
+XGBRegressor had the highest Top-1 and NDCG under both weightings.
+Its first choice cost 0.0021 more macro-F1 on average than Single Best
+with equal group weights. Picking the winner more frequently can still
+lead to greater losses on the remaining tasks.
+
+### Score prediction on all tasks
+
+The regressor predicts all 360 candidates across 72 tasks in 59 groups.
+Folds 1 and 2 each hold out 75 candidates, including one timeout, and
+train on 284 successful rows. Folds 3–5 each hold out 70 candidates and
+train on 288 successful rows. Every row is held out once.
+
+The [pooled errors](reports/meta-evaluation/full/score_errors.csv) cover
+358 measurements, including eight from the two incomplete tasks. MAE was
+0.1519 and RMSE was 0.2011. The two timeouts contribute neither training
+targets nor errors. For example, on CIFAR-10 the regressor ranked XGBoost
+first, but its benchmark run timed out, so regret is unknown. The table
+above restricts even the error columns to complete comparisons.
 
 See the [summary](reports/meta-evaluation/full/summary.csv) and
 [per-split results](reports/meta-evaluation/full/per_split.csv).
@@ -270,9 +309,11 @@ Reports are stored in `reports/meta-evaluation/full/` and
 | folds.csv | Fold assignments |
 | coverage.csv | Complete and excluded splits |
 | exclusions.csv | Excluded candidates and reasons |
+| predictions.csv | XGBRegressor predictions, ranks, recommendation and available macro-F1 per candidate |
+| score_errors.csv | Pooled XGBRegressor MAE, RMSE and measured and excluded candidate counts |
 | per_split.csv | One recommendation and its metrics per method and held-out split |
 | summary.csv | Group and task averages per method |
-| settings.json | Candidate order, feature list, scikit-learn version, model parameters and seeds |
+| settings.json | Candidate order, feature list, scikit-learn and XGBoost versions, model parameters and seeds |
 
 The CLI validates saved folds against the inventory and creates them if missing.
 Custom tables use the same output directory as the selected scope.
