@@ -65,8 +65,8 @@ def assign_folds(inventory, n_folds=5):
 
     return plan.sort_values(SPLIT, ignore_index=True)
 
-def check_results(plan, table):
-    """Keep complete five-way splits and report unusable candidates."""
+def candidate_rows(plan, table):
+    """Align all candidates to the plan and mask unusable scores."""
 
     # Check that results belong to the same benchmark batch.
     if "batch_id" in table and table["batch_id"].nunique(dropna=False) > 1:
@@ -126,11 +126,13 @@ def check_results(plan, table):
     columns = KEYS + ["fold", "algorithm", "reason"]
     issues = rows.loc[~rows["valid"], columns].copy()
 
-    # Keep only splits with five successful candidates.
-    complete = rows.groupby(SPLIT)["valid"].transform("all")
+    rows.loc[~rows["valid"], "macro_f1"] = float("nan")
+    rows = rows.drop(columns=["_merge", "reason", "valid"])
+    return rows, issues.reset_index(drop=True)
 
-    valid_rows = rows.loc[complete].drop(
-        columns=["_merge", "reason", "valid"]
-    )
 
-    return valid_rows.reset_index(drop=True), issues.reset_index(drop=True)
+def check_results(plan, table):
+    """Keep complete five-way splits and report unusable candidates."""
+    rows, issues = candidate_rows(plan, table)
+    complete = rows.groupby(SPLIT)["macro_f1"].transform("count").eq(len(ALGORITHMS))
+    return rows.loc[complete].reset_index(drop=True), issues
