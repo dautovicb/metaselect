@@ -141,3 +141,99 @@ def test_custom_cache_passed_to_worker_and_recorded(collection, tmp_path, monkey
             "src/benchmark/runner.py", "src/benchmark/worker.py"} <= sources.keys()
     assert benchmark.run(*args, cache_dir=tmp_path / "another") == folder
     assert len(read_results(folder)) == 1
+
+
+def test_preflight_uses_training_tokens_only(monkeypatch):
+    from src.benchmark import memory
+
+    X = pd.DataFrame({"a": [1, 2, 3, 4], "b": ["M", None, "M", "held-out"]})
+    monkeypatch.setattr(memory, "available_bytes", lambda: 72)
+    memory.check_matrix(X, [0, 1, 2], ["b"])
+    monkeypatch.setattr(memory, "available_bytes", lambda: 71)
+    with pytest.raises(MemoryError, match="3 x 3.*72 bytes.*71 available"):
+        memory.check_matrix(X, [0, 1, 2], ["b"])
+
+
+def test_preflight_uses_remaining_cgroup_budget(tmp_path, monkeypatch):
+    from src.benchmark import memory
+
+    monkeypatch.setattr(memory, "hardware", lambda: {"ram_bytes": 99999})
+    proc = tmp_path / "meminfo"
+    proc.write_text("MemAvailable: 10 kB\n")
+    (tmp_path / "memory.max").write_text("15000")
+    (tmp_path / "memory.current").write_text("9000")
+    assert memory.available_bytes(proc, tmp_path) == 6000
+    (tmp_path / "memory.max").write_text("max")
+    assert memory.available_bytes(proc, tmp_path) == 10240
+
+
+def test_preflight_failure_recorded_once_per_candidate(collection, tmp_path, monkeypatch):
+    from src import datasets
+    from src.benchmark import memory, worker
+
+    monkeypatch.setattr(datasets, "load_saved_task", lambda *_: (
+        pd.DataFrame({"x": range(10)}), pd.Series(list("aaaacbbbbb"))))
+    monkeypatch.setattr(memory, "available_bytes", lambda: 1)
+    calls = []
+
+    def local_worker(directory, job, timeout):
+        assert "algorithm" not in job
+        if "cache" in job:
+            calls.append(job)
+        (directory / "job.json").write_text(json.dumps(job))
+        worker.main(directory)
+        return json.loads((directory / "out.json").read_text())
+
+    monkeypatch.setattr(execution, "run_worker", local_worker)
+    args = (tmp_path, tmp_path / "out", [11], list(benchmark.ALGORITHMS), {})
+    folder = benchmark.run(*args)
+    assert benchmark.run(*args) == folder
+    assert len(calls) == 1
+    rows = read_results(folder)
+    assert len(rows) == 5
+    for row in rows:
+        assert row["status"] == "memory_limit" and row["stage"] == "memory_preflight"
+        assert "64 bytes" in row["error"] and not row["macro_f1"]
+
+
+def test_pinned_split_restoration_and_resume(collection, tmp_path, monkeypatch):
+    from src import datasets
+    from src.benchmark import metadata, worker
+    from src.datasets.splits import split_bytes, split_dataset
+
+    row, _ = collection
+    X = pd.DataFrame({"x": range(10)})
+    y = pd.Series(list("aaaabbbccc"))
+    train, test, strategy, reason = split_dataset(X, y)
+    row.update(split_strategy=strategy, split_fallback_reason=reason)
+    pd.DataFrame([row]).to_csv(tmp_path / "dataset_summary.csv", index=False)
+    split = tmp_path / "11.json"
+    split.unlink()
+    data = split_bytes(11, 4, train, test, strategy, reason)
+    ledger = tmp_path / "decisions.csv"
+    ledger.write_text("task_id,decision,split_sha256\n11,added," + metadata.digest(data) + "\n")
+    monkeypatch.setattr(datasets, "load_saved_task", lambda *_: (X, y))
+
+    def local_worker(directory, job, timeout):
+        (directory / "job.json").write_text(json.dumps(job))
+        worker.main(directory)
+        return json.loads((directory / "out.json").read_text())
+
+    monkeypatch.setattr(execution, "run_worker", local_worker)
+    args = (tmp_path, tmp_path / "out", [11], ["decision_tree"], {})
+    folder = benchmark.run(*args)
+    assert (folder / "11.json").read_bytes() == data
+    assert not split.exists()
+    saved = read_results(folder)
+    assert saved[0]["status"] == "ok"
+    split.write_bytes(data)
+    assert benchmark.run(*args) == folder
+    assert read_results(folder) == saved
+    split.unlink()
+    ledger.write_text("task_id,decision,split_sha256\n11,added," + "0" * 64 + "\n")
+    other = benchmark.run(*args)
+    assert other != folder
+    failure, = read_results(other)
+    assert failure["stage"] == "split" and failure["status"] == "invalid_input"
+    assert "checksum mismatch" in failure["error"]
+    assert not (other / "11.json").exists()

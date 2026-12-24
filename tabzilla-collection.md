@@ -139,7 +139,7 @@ and the expanded split JSON files occupied about 73 MiB.
 The command stages outputs in a temporary directory. Download or extraction
 failures abort publication. The tracked summaries, features and decision ledger
 must match on rerun, including the SHA-256 of every split. The generated
-`data/tabzilla/splits/` directory is local and must be rebuilt on a fresh clone.
+`data/tabzilla/splits/` directory is local. The benchmark restores individual splits as needed.
 The [run manifest](data/tabzilla/run_metadata.json) records the initial build,
 including the new attempts, reused IDs and final retained IDs. The
 [inventory](data/tabzilla/benchmark_inventory.csv) audits the retained tasks.
@@ -153,7 +153,21 @@ the existing category token conversion gives 993,294 columns including numeric
 predictors. A single dense float64 training matrix would require about 2.46 TiB
 (340,192 × 993,294 × 8 bytes), before model overhead. The collection never
 materializes this matrix. Inventory usability covers the data and partition
-checks only. A full run needs a resource policy for high-cardinality inputs.
+checks only. The [benchmark protocol](benchmark-protocol.md) now checks the
+minimum dense training allocation during preparation. If it exceeds available
+memory, each pending algorithm receives a `memory_limit` result at the
+`memory_preflight` stage without a score. Other allocations can still exhaust
+RAM. This does not change preprocessing or estimator settings.
+
+The [Colab notebook](notebooks/benchmark_colab.ipynb) selects only the 96
+additions. The batch uses the complete ledger of split hashes from the start.
+For each pending task, the worker loads the cached or downloaded OpenML data
+and uses saved positions when available. On a fresh checkout it reproduces the
+seeded split from those rows. The serialized bytes must match the recorded
+SHA-256 before the runner can fit any classifier. A mismatch yields
+`invalid_input` at the split stage. After successful preparation the runner
+archives the split under the batch so verification works after a runtime reset.
+The score check validates the hash, row order and macro F1 for each success.
 
 To smoke-test the runner on a small new task, use a separate output directory.
 
@@ -161,9 +175,8 @@ To smoke-test the runner on a small new task, use a separate output directory.
 python -m src.benchmark --collection data/tabzilla --output data/benchmarks/tabzilla --task 59
 ```
 
-All five candidates completed the Iris smoke test on the saved holdout. Its
-output stays in the local benchmark directory and does not enter the CC18
-results. The remaining additions have no new classifier scores in this release.
+Local smoke results stay outside the published CC18 baseline. For the full
+Colab workflow and resumption instructions, see [Train on Colab](README.md#train-on-colab).
 
 The current meta-dataset builder validates one benchmark batch against CC18.
 Combining batches requires matching configurations, split hashes and task

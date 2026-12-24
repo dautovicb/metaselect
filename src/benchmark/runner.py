@@ -6,22 +6,30 @@ from time import monotonic
 
 from . import ALGORITHMS, ROOT, execution
 from .metadata import configuration_name, digest, start_session
-from .results import load_results, report, save_outcome
+from .results import load_results, report, save_outcome, write_atomic
 
 
-def prepare(directory, collection, row, expected, cache_dir):
+def prepare(directory, collection, row, expected, cache_dir, archive=None):
     start = monotonic()
     try:
-        data = (collection / row["split_file"]).read_bytes()
-        if digest(data) != expected:
-            raise ValueError("Saved split changed during batch")
-        (directory / "split").write_bytes(data)
+        source = collection / row["split_file"]
+        if archive is not None and archive.exists():
+            source = archive
+        if archive is None or source.exists():
+            data = source.read_bytes()
+            if digest(data) != expected:
+                raise ValueError("Saved split checksum mismatch")
+            (directory / "split").write_bytes(data)
     except (OSError, ValueError) as exc:
         return dict(status="invalid_input", stage="split", error_type=type(exc).__name__,
                     error=str(exc), elapsed_seconds=monotonic() - start)
     result = execution.run_worker(
-        directory, dict(row=row, cache=str(cache_dir)), execution.PREPARATION_TIMEOUT_SECONDS
+        directory, dict(row=row, cache=str(cache_dir), split_sha256=expected),
+        execution.PREPARATION_TIMEOUT_SECONDS
     )
+    if archive is not None and result["status"] == "ok" and not archive.exists():
+        archive.parent.mkdir(parents=True, exist_ok=True)
+        write_atomic(archive, (directory / "split").read_text())
     if result["status"] == "timeout":
         # The protocol reserves "timeout" for a candidate that exhausted its own budget.
         result["status"] = "invalid_input"
@@ -67,7 +75,8 @@ def run(collection: Path, output: Path, tasks: list[int] | None, algorithms: lis
         # Prepare the original rows once. Each model reads the same local snapshot.
         with TemporaryDirectory() as temp:
             directory = Path(temp)
-            prepared = prepare(directory, collection, row, hashes[row["split_file"]], cache_dir)
+            archive = folder / row["split_file"] if "decisions.csv" in hashes else None
+            prepared = prepare(directory, collection, row, hashes[row["split_file"]], cache_dir, archive)
             for name in pending:
                 key = (row["task_id"], row["split_id"], name)
                 print(" ".join(key), flush=True)

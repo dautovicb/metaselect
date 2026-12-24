@@ -1,5 +1,6 @@
 """Identify experiments and record resolved settings and session hardware."""
 from datetime import datetime, timezone
+import csv
 import hashlib
 from importlib.metadata import version
 import json
@@ -44,8 +45,24 @@ def experiment(collection, rows, configs, timeout):
         sources.extend(path for path in (ROOT / "src" / package).rglob("*.py")
                        if path.name not in {"inventory.py", "audit.py", "groups.py"})
     hashes = {str(p.relative_to(ROOT)): digest(p.read_bytes()) for p in sources}
-    files = ["dataset_summary.csv", "run_metadata.json", *(r["split_file"] for r in rows)]
+    files = ["dataset_summary.csv", "run_metadata.json"]
     inputs = {}
+    # Hash all pinned splits even when a fresh checkout has no local JSON files.
+    # Expanding the smoke selection must not change the batch identity.
+    if (collection / "decisions.csv").exists():
+        files.append("decisions.csv")
+        with (collection / "decisions.csv").open(encoding="utf-8") as stream:
+            ledger = {r["task_id"]: r["split_sha256"] for r in csv.DictReader(stream)
+                      if r["decision"] in {"added", "reused"}}
+        if ledger.keys() != {r["task_id"] for r in rows}:
+            raise ValueError("Collection and split ledger disagree")
+        for row in rows:
+            expected = ledger[row["task_id"]]
+            if len(expected) != 64 or len(bytes.fromhex(expected)) != 32:
+                raise ValueError("Invalid split digest")
+            inputs[row["split_file"]] = expected
+    else:
+        files.extend(r["split_file"] for r in rows)
     for name in files:
         try:
             inputs[name] = digest((collection / name).read_bytes())
