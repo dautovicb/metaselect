@@ -1,3 +1,5 @@
+import hashlib
+import json
 import os
 from types import SimpleNamespace
 
@@ -46,6 +48,49 @@ def test_arff_selection_is_scoped_to_download(monkeypatch):
     with pytest.raises(ValueError, match="offline"):
         loader.load_dataset(SimpleNamespace(dataset_id=41169, get_dataset=fail))
     assert os.environ["OPENML_SKIP_PARQUET"] == "false"
+
+
+def test_frozen_collection_accounts_for_every_source_task():
+    root = tabzilla.OUTPUT
+    source = pd.read_csv(root / "source.csv").set_index("task_id")
+    decisions = pd.read_csv(root / "decisions.csv").set_index("task_id")
+    summary = pd.read_csv(root / "dataset_summary.csv").set_index("task_id")
+    inventory = pd.read_csv(root / "benchmark_inventory.csv").set_index("task_id")
+    manifest = json.loads((root / "run_metadata.json").read_text())
+    assert all(table.index.is_unique for table in (source, decisions, summary, inventory))
+    assert hashlib.sha256((root / "source.csv").read_bytes()).hexdigest() == manifest["source_sha256"]
+    assert hashlib.sha256((tabzilla.BASE / "run_metadata.json").read_bytes()).hexdigest() == manifest["baseline_sha256"]
+    assert source.index.equals(decisions.index)
+    assert decisions.decision.value_counts().to_dict() == {
+        "reused": 72, "added": 96, "duplicate": 6, "excluded": 21,
+    }
+    failures = pd.read_csv(root / "failed_datasets.csv")
+    assert set(failures.task_id) == {7, 146032}
+    assert decisions.loc[failures.task_id, "decision"].eq("excluded").all()
+    assert inventory.dataset_group_id.nunique() == 145
+    assert source.task_type.value_counts().to_dict() == {"classification": 176, "regression": 19}
+    assert decisions.loc[source.task_type == "regression"].decision.eq("excluded").all()
+    assert set(summary.index) == set(decisions.index[decisions.decision.isin(["added", "reused"])])
+    assert set(summary.index) == set(manifest["suite_task_ids"]) == set(inventory.index)
+    assert summary.dataset_id.is_unique and summary.dataset_md5.dropna().is_unique
+    assert summary.dataset_id.eq(source.loc[summary.index, "dataset_id"]).all()
+    assert inventory.usability_status.eq("usable").all()
+    assert inventory.partition_status.eq("valid").all()
+    for task, (canonical, _) in tabzilla.ALIASES.items():
+        assert decisions.loc[task, "decision"] == "duplicate"
+        assert decisions.loc[task, "canonical_task_id"] == canonical
+        assert canonical in summary.index and task not in summary.index
+
+    for name in ("dataset_summary.csv", "meta_features.csv"):
+        original = tabzilla.records(tabzilla.BASE / name)
+        expanded = {r["task_id"]: r for r in tabzilla.records(root / name)}
+        assert {int(t) for t in expanded} == set(summary.index)
+        assert all(expanded[r["task_id"]] == r for r in original)
+    for row in tabzilla.records(tabzilla.BASE / "dataset_summary.csv"):
+        task = int(row["task_id"])
+        assert decisions.loc[task, "decision"] == "reused"
+        data = (tabzilla.BASE / row["split_file"]).read_bytes()
+        assert hashlib.sha256(data).hexdigest() == decisions.loc[task, "split_sha256"]
 
 
 def test_explicit_task_collection_deduplicates_and_skips_suite(monkeypatch, tmp_path):
