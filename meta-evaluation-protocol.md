@@ -44,8 +44,8 @@ No group appears in multiple folds. Assignments are saved in
 
 ## 3. Candidate eligibility
 
-The three baselines train on complete splits. XGBRegressor trains on
-each successful candidate, including those on incomplete splits. All four
+The three baselines and XGBRanker train on complete splits. XGBRegressor trains on
+each successful candidate, including those on incomplete splits. All five
 methods use the same complete splits for recommendation metrics.
 
 Each candidate must have an `ok` status and a valid macro-F1
@@ -177,6 +177,7 @@ creates a fresh estimator for each fold.
 | Most frequent winner (`most_frequent`) | A DummyClassifier with `strategy="prior"` ranks by training win frequency. Its first choice is the most frequent winner. |
 | Random Forest (`random_forest`) | A RandomForestClassifier with 100 trees and seed 42 ranks by predicted winner probability from the 14 training meta-features. |
 | XGBoost regression (`xgb_regressor`) | One XGBRegressor predicts macro-F1 for each candidate on the held-out dataset. The highest prediction wins. |
+| Pairwise ranking (`xgb_ranker`) | XGBRanker learns which candidate should rank higher within a split. The highest relative score wins. |
 
 For both classifiers, each training split contributes one label. If several
 candidates tie for the highest observed macro-F1, the first in benchmark
@@ -188,8 +189,8 @@ wins receive zero probability and retain their place in the candidate set.
 On held-out splits, **Top-1 is winner accuracy** and accepts any tied winner.
 The Virtual Best Algorithm is the highest observed macro-F1 on that split
 (`best_macro_f1`). It provides the reference for regret and never makes a
-recommendation. Single Best and XGBRegressor predict macro-F1. The two
-classifiers leave MAE and RMSE blank.
+recommendation. Single Best and XGBRegressor predict macro-F1. The
+classifiers and XGBRanker leave MAE and RMSE blank.
 
 ### How XGBoost scores candidates
 
@@ -208,13 +209,35 @@ these choices before evaluation without tuning on held-out folds. Histogram
 splits, one worker and seed 42 keep the implementation reproducible.
 Scores are ranked directly without rounding or clipping.
 
+### How XGBRanker learns preferences
+
+The [ranker](src/meta_evaluation/ranking.py) uses the same 14 features,
+five algorithm indicators, tree settings and seed as XGBRegressor.
+The [shared evaluator](src/meta_evaluation/candidates.py) fits preprocessing
+and a fresh model on each training partition.
+
+Each complete `(task_id, split_id)` forms one ranking query. Its five
+candidate rows stay together in benchmark order. The evaluator passes
+their group sizes to XGBRanker so the model only compares algorithms
+within the same split. The separate `dataset_group_id` keeps related
+tasks in the same cross-validation fold. Neither identifier is a feature.
+
+We use `rank:pairwise` to learn preferences directly from observed macro-F1
+without choosing relevance bins. Five candidates provide up to ten distinct
+pairs. Equal observed scores give no preference. A narrow win and a large
+win both establish the same ordering, so the objective does not directly
+minimize regret. At prediction time, sort scores from highest to lowest,
+breaking ties in benchmark order. Scores can be negative and only have
+meaning relative to other candidates in the same query.
+
 ## 8. Pilot and full benchmark results
 
 The [pilot](reports/meta-evaluation/pilot/summary.csv) checks the evaluation
 procedure on 10 tasks across six groups with 50 successful candidate results.
 It has its own grouped fold assignments. XGBRegressor achieved 0.0173
 group-weighted regret and 0.2000 Top-1. Across the 50 scores its MAE was
-0.3279 and RMSE was 0.3451. The pilot and full runs use different test sets,
+0.3279 and RMSE was 0.3451. XGBRanker led the pilot with 0.0091
+group-weighted regret and 0.5333 Top-1. The pilot and full runs use different test sets,
 so their difference does not isolate the effect of training size.
 
 The [full benchmark](reports/cc18-report.md) contains 360 candidate
@@ -222,17 +245,18 @@ results across 72 tasks in 59 groups. XGBoost timed out on Devnagari-Script
 (task 167121) and CIFAR-10 (task 167124). The comparison
 therefore covers 70 complete tasks in 57 groups.
 
-Each baseline trains on 56 tasks and tests on 14 per fold. No dataset group
-crosses a fold boundary.
+Each baseline and XGBRanker train on 56 tasks and test on 14 per fold.
+For the ranker, that means 280 training rows in 56 queries and 70 test
+rows in 14 queries. No dataset group crosses a fold boundary.
 
-The [evaluator](src/meta_evaluation/__init__.py) groups the 350 eligible
+The [baseline evaluator](src/meta_evaluation/__init__.py) groups the 350 eligible
 candidate rows by `task_id` and `split_id`. It checks that the five rows
 agree on all 14 features and pivots their scores into five columns. This
 gives 70 feature rows and 70 matching score rows.
 
 For fold 1, the evaluator trains on folds 2–5 and saves predictions only
 for fold 1. Repeating this for all five folds gives each task one held-out
-prediction per method, or 280 rows in `per_split.csv`. Single Best chooses
+prediction per method, or 350 rows in `per_split.csv`. Single Best chooses
 one algorithm per training set. XGBoost had the highest training mean in
 all five full folds. In the pilot, Logistic Regression led in fold 5.
 
@@ -242,16 +266,27 @@ all five full folds. In the pilot, Logistic Regression led in fold 5.
 | Group | Most frequent | 0.0143 | 0.3450 | 0.9386 | 0.9931 | — | — |
 | Group | Random Forest | 0.0239 | 0.4035 | 0.8070 | 0.9895 | — | — |
 | Group | XGBRegressor | 0.0130 | 0.4064 | 0.8450 | 0.9942 | 0.1553 | 0.2056 |
+| Group | XGBRanker | 0.0168 | 0.3801 | 0.8158 | 0.9929 | — | — |
 | Task | Single Best | 0.0121 | 0.3857 | 0.7571 | 0.9935 | 0.1452 | 0.1739 |
 | Task | Most frequent | 0.0165 | 0.3000 | 0.9143 | 0.9928 | — | — |
 | Task | Random Forest | 0.0227 | 0.3857 | 0.8000 | 0.9899 | — | — |
 | Task | XGBRegressor | 0.0143 | 0.4000 | 0.8143 | 0.9937 | 0.1482 | 0.1952 |
+| Task | XGBRanker | 0.0170 | 0.3714 | 0.8143 | 0.9928 | — | — |
 
 Single Best achieved the lowest mean regret under both weightings.
 XGBRegressor had the highest Top-1 and NDCG under both weightings.
 Its first choice cost 0.0021 more macro-F1 on average than Single Best
 with equal group weights. Picking the winner more frequently can still
 lead to greater losses on the remaining tasks.
+
+The [full rankings](reports/meta-evaluation/full/rankings.csv) show that
+XGBRanker recommended XGBoost 43 times, Random Forest 26 times and
+Logistic Regression once. Its largest loss came on task 3022. It ranked
+Logistic Regression first (0.7724 observed macro-F1) and the winner,
+Random Forest, third (0.9595). This counted as a Top-3 hit and incurred
+0.1871 regret. On the full benchmark the ranker trailed XGBRegressor on
+all four group-weighted metrics. The two models also differ in training
+coverage, since only the regressor uses the eight partial measurements.
 
 ### Score prediction on all tasks
 
@@ -309,6 +344,7 @@ Reports are stored in `reports/meta-evaluation/full/` and
 | folds.csv | Fold assignments |
 | coverage.csv | Complete and excluded splits |
 | exclusions.csv | Excluded candidates and reasons |
+| rankings.csv | XGBRanker relative scores, ranks, recommendation and observed macro-F1 for complete splits |
 | predictions.csv | XGBRegressor predictions, ranks, recommendation and available macro-F1 per candidate |
 | score_errors.csv | Pooled XGBRegressor MAE, RMSE and measured and excluded candidate counts |
 | per_split.csv | One recommendation and its metrics per method and held-out split |
@@ -328,7 +364,7 @@ python -m pytest tests/test_meta_evaluation.py -v
 ```
 
 Tests cover fold reproducibility, group isolation, training-only
-preprocessing, incomplete results, ties, hand-calculated metrics,
+preprocessing, ranking query boundaries, incomplete results, ties, hand-calculated metrics,
 result aggregation and cross-validation with known outcomes,
 missing winner classes, unchanged recommendations after held-out score
 changes and removal of stale metrics after a skipped run.
