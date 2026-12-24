@@ -94,6 +94,10 @@ def main(directory):
                 train, test = partitions(job["row"], json.loads((directory / "split").read_bytes()))
                 stage("download")
                 X, y = load_saved_task(job["row"], job["cache"])
+                from .memory import check_matrix
+
+                stage("memory_preflight")
+                check_matrix(X, train, json.loads(job["row"]["categorical_columns"]))
                 with (directory / "data.pkl").open("wb") as stream:
                     pickle.dump((X, y, train, test), stream, protocol=pickle.HIGHEST_PROTOCOL)
             result.update(status="ok", stage="")

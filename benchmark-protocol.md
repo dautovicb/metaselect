@@ -48,6 +48,16 @@ For example, suppose training contains A, B and C, but the test set contains onl
 
 Use a standard Google Colab CPU runtime with GPU acceleration off. Run one dataset–algorithm pair at a time, with one computational thread for the estimator and its numerical libraries. Set Python and NumPy random seeds and the Python hash seed to 42. Use the runtime’s available memory.
 
+During task preparation, count the output columns using numeric predictors and
+the distinct training tokens for each categorical predictor, including the
+missing token when observed. One dense float64 training matrix needs at least
+`8 × training rows × output columns` bytes. Compare this with system RAM,
+Linux available memory and remaining cgroup v2 capacity where reported, taking
+the minimum. If the matrix alone exceeds that budget, record `memory_limit` at
+`memory_preflight` for each pending candidate with the dimensions and byte
+counts. This lower bound excludes intermediate copies and estimator memory.
+A passing check cannot guarantee that fitting will finish.
+
 The initial timeout is **30 minutes per pair**, from starting the pair with locally available data through returning its score. This includes setup, local reads, training, prediction and scoring. Stop a pair that reaches the deadline. Save each result immediately in persistent storage. On resume, skip pairs with a saved outcome, including failures. Rerun a pair interrupted before any outcome was saved.
 
 **Changes from the previous protocol.** Colab’s available RAM replaces the fixed 8 GiB limit so the benchmark can run on a standard university project setup. Use versions specified in the repository’s `requirements.txt`. XGBoost has no pin there, so record the installed version and keep it fixed within a batch. Record hardware for each session because timings from different CPUs or runtimes may not be directly comparable.
@@ -59,7 +69,7 @@ Record `ok` for a completed, valid run. Keep warnings, including convergence war
 | Status | When to use it |
 | --- | --- |
 | timeout | The pair reaches the 30-minute deadline. |
-| memory_limit | An allocation fails or the runtime reports an out-of-memory termination. |
+| memory_limit | The preflight rules out a dense fit, an allocation fails or the runtime reports an out-of-memory termination. |
 | invalid_input | The data or saved split is unavailable or fails validation. Record a row for each affected candidate. |
 | error | Another error prevents a valid result, including a failed fit, invalid prediction or nonfinite score. |
 
