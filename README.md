@@ -83,7 +83,7 @@ Each task contributes information about:
 - Computational cost of training and evaluation
 - Experimental configuration and data partitions
 
-The initial data collection is based on OpenML-CC18. Additional classification datasets may be considered to improve the diversity and statistical power of the meta-learning experiments.
+The initial data collection is based on OpenML-CC18. The [TabZilla collection and duplicate audit](tabzilla-collection.md) expands the available classification tasks in a separate directory. The published pilot and full results remain the CC18 baseline.
 
 Dataset licenses, provenance, suitability, and potential duplication are considered when constructing the benchmark collection.
 

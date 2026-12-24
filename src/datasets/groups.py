@@ -17,7 +17,20 @@ DATASET_GROUPS = {
 }
 
 
-def assign_dataset_groups(inventory):
+# Additional provenance links apply only to the expanded collection.
+TABZILLA_GROUPS = {
+    "horse_colic": {25, 27},
+    "uci_heart": {49, 51},
+    "friedman": {754, 916},
+    "forest_cover": {1036, 1596, 41146},
+    "mnist_digits": {554, 1038},
+    "census_income": {1590, 1043, 4535},
+    "credit_approval": {29, 258},
+    "landsat": {182, 40900},
+}
+
+
+def assign_dataset_groups(inventory, *, tabzilla=False):
     """Assign stable dataset groups based on dataset provenance."""
 
     inventory = inventory.copy()
@@ -27,7 +40,8 @@ def assign_dataset_groups(inventory):
 
     group_mapping = {}
 
-    for group_id, dataset_ids in DATASET_GROUPS.items():
+    groups = DATASET_GROUPS | TABZILLA_GROUPS if tabzilla else DATASET_GROUPS
+    for group_id, dataset_ids in groups.items():
         for dataset_id in dataset_ids:
 
             if dataset_id in group_mapping:
