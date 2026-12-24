@@ -194,3 +194,46 @@ def test_preflight_failure_recorded_once_per_candidate(collection, tmp_path, mon
     for row in rows:
         assert row["status"] == "memory_limit" and row["stage"] == "memory_preflight"
         assert "64 bytes" in row["error"] and not row["macro_f1"]
+
+
+def test_pinned_split_restoration_and_resume(collection, tmp_path, monkeypatch):
+    from src import datasets
+    from src.benchmark import metadata, worker
+    from src.datasets.splits import split_bytes, split_dataset
+
+    row, _ = collection
+    X = pd.DataFrame({"x": range(10)})
+    y = pd.Series(list("aaaabbbccc"))
+    train, test, strategy, reason = split_dataset(X, y)
+    row.update(split_strategy=strategy, split_fallback_reason=reason)
+    pd.DataFrame([row]).to_csv(tmp_path / "dataset_summary.csv", index=False)
+    split = tmp_path / "11.json"
+    split.unlink()
+    data = split_bytes(11, 4, train, test, strategy, reason)
+    ledger = tmp_path / "decisions.csv"
+    ledger.write_text("task_id,decision,split_sha256\n11,added," + metadata.digest(data) + "\n")
+    monkeypatch.setattr(datasets, "load_saved_task", lambda *_: (X, y))
+
+    def local_worker(directory, job, timeout):
+        (directory / "job.json").write_text(json.dumps(job))
+        worker.main(directory)
+        return json.loads((directory / "out.json").read_text())
+
+    monkeypatch.setattr(execution, "run_worker", local_worker)
+    args = (tmp_path, tmp_path / "out", [11], ["decision_tree"], {})
+    folder = benchmark.run(*args)
+    assert (folder / "11.json").read_bytes() == data
+    assert not split.exists()
+    saved = read_results(folder)
+    assert saved[0]["status"] == "ok"
+    split.write_bytes(data)
+    assert benchmark.run(*args) == folder
+    assert read_results(folder) == saved
+    split.unlink()
+    ledger.write_text("task_id,decision,split_sha256\n11,added," + "0" * 64 + "\n")
+    other = benchmark.run(*args)
+    assert other != folder
+    failure, = read_results(other)
+    assert failure["stage"] == "split" and failure["status"] == "invalid_input"
+    assert "checksum mismatch" in failure["error"]
+    assert not (other / "11.json").exists()

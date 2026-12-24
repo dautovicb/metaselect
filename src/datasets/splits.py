@@ -1,4 +1,6 @@
 """Create partitions during collection and validate saved positions during benchmarking."""
+import json
+
 import numpy as np
 import pandas as pd
 from sklearn.model_selection import train_test_split
@@ -32,6 +34,16 @@ def split_dataset(X: pd.DataFrame, y: pd.Series):
     if set(y.iloc[train]) != set(y):
         raise ValueError("Training partition must contain every target class")
     return train, test, strategy, reason
+
+
+def split_bytes(task_id, dataset_id, train, test, strategy, reason):
+    """Canonical bytes used by both collection and checksum-verified restoration."""
+    return (json.dumps({
+        "task_id": int(task_id), "split_id": "holdout_0", "dataset_id": int(dataset_id),
+        "split_seed": SPLIT_SEED, "test_size": TEST_SIZE,
+        "strategy": strategy, "fallback_reason": reason,
+        "train_positions": train.tolist(), "test_positions": test.tolist(),
+    }, indent=2) + "\n").encode()
 
 
 def partitions(row, split):

@@ -88,14 +88,22 @@ def main(directory):
                 stage("setup")
                 evaluate(job, directory, result, stage)
             else:
-                from ..datasets import load_saved_task, partitions
-
-                stage("split")
-                train, test = partitions(job["row"], json.loads((directory / "split").read_bytes()))
-                stage("download")
-                X, y = load_saved_task(job["row"], job["cache"])
+                from ..datasets import load_saved_task, partitions, split_dataset
+                from ..datasets.splits import split_bytes
+                from .metadata import digest
                 from .memory import check_matrix
 
+                row = job["row"]
+                split = directory / "split"
+                stage("download")
+                X, y = load_saved_task(row, job["cache"])
+                stage("split")
+                if not split.exists():
+                    data = split_bytes(row["task_id"], row["dataset_id"], *split_dataset(X, y))
+                    if digest(data) != job["split_sha256"]:
+                        raise ValueError("Reconstructed split checksum mismatch")
+                    split.write_bytes(data)
+                train, test = partitions(row, json.loads(split.read_bytes()))
                 stage("memory_preflight")
                 check_matrix(X, train, json.loads(job["row"]["categorical_columns"]))
                 with (directory / "data.pkl").open("wb") as stream:
