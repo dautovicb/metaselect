@@ -14,6 +14,7 @@ from ..meta_dataset import DATA_DIR, SPLIT, PILOT_TASKS
 from .folds import assign_folds, check_results
 from . import evaluate
 from .metrics import summarize
+from .ranking import RANKER_PARAMETERS, evaluate_ranking
 from .regression import PARAMETERS, evaluate_regression, score_errors
 from .strategies import STRATEGIES, make_recommender
 
@@ -75,7 +76,10 @@ def main():
 
     # Invalidate previous metrics before publishing new coverage, even if
     # this run skips evaluation or fails during model fitting.
-    for name in ("per_split.csv", "summary.csv", "settings.json", "predictions.csv", "score_errors.csv"):
+    for name in (
+        "per_split.csv", "summary.csv", "settings.json",
+        "predictions.csv", "score_errors.csv", "rankings.csv",
+    ):
         (output_dir / name).unlink(missing_ok=True)
 
     if not folds_path.exists():
@@ -147,10 +151,13 @@ def main():
 
     predictions, results["xgb_regressor"] = evaluate_regression(plan, table)
     summaries["xgb_regressor"] = summarize(results["xgb_regressor"])
+    rankings, results["xgb_ranker"] = evaluate_ranking(plan, table)
+    summaries["xgb_ranker"] = summarize(results["xgb_ranker"])
     errors = score_errors(predictions)
     print("\nXGBRegressor measured scores:", errors["measured"])
     print("Excluded candidates:", errors["excluded"])
     print(f"MAE: {errors['mae']:.4f}, RMSE: {errors['rmse']:.4f}")
+    rankings.to_csv(output_dir / "rankings.csv", index=False)
     predictions.to_csv(output_dir / "predictions.csv", index=False)
     pd.DataFrame([errors]).to_csv(output_dir / "score_errors.csv", index=False)
 
@@ -175,6 +182,14 @@ def main():
         "estimator": "XGBRegressor",
         "parameters": PARAMETERS,
         "algorithm_encoding": "one-hot in algorithm_order",
+    }
+    settings["methods"]["xgb_ranker"] = {
+        "estimator": "XGBRanker",
+        "parameters": RANKER_PARAMETERS,
+        "algorithm_encoding": "one-hot in algorithm_order",
+        "query": SPLIT,
+        "training": "complete splits only",
+        "relevance": "macro_f1",
     }
     (output_dir / "settings.json").write_text(json.dumps(settings, indent=2) + "\n")
 

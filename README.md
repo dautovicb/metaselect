@@ -451,9 +451,11 @@ Call `resolved_config()` to see the settings used for each model.
 Run `python -m src.meta_evaluation --pilot` to check the pipeline, then
 `python -m src.meta_evaluation` for the full comparison using saved results.
 The [evaluation protocol](meta-evaluation-protocol.md) describes how Single
-Best, the most frequent winner, Random Forest and XGBRegressor use the same
-grouped folds. The [comparison](reports/meta-evaluation/full/summary.csv)
-covers 70 complete tasks. The [XGBRegressor rankings](reports/meta-evaluation/full/predictions.csv)
+Best, the most frequent winner, Random Forest, XGBRegressor and XGBRanker
+use the same grouped folds. The [comparison](reports/meta-evaluation/full/summary.csv)
+covers 70 complete tasks. The [XGBRanker results](reports/meta-evaluation/full/rankings.csv)
+show relative scores and ranks for all five algorithms on those tasks.
+The [XGBRegressor predictions](reports/meta-evaluation/full/predictions.csv)
 cover all 72 tasks, with [score errors](reports/meta-evaluation/full/score_errors.csv)
 calculated over the 358 measured candidates.
 

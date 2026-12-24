@@ -1,26 +1,18 @@
 """Predict macro-F1 for each dataset and candidate with one shared regressor."""
 
+from functools import partial
+
 import numpy as np
-import pandas as pd
 from xgboost import XGBRegressor
 
-from ..benchmark import ALGORITHMS
 from ..meta_dataset import SPLIT
 from ..meta_features import FEATURE_COLUMNS
-from . import preprocess, validate_plan
+from . import validate_plan
+from .candidates import TREE_PARAMETERS, evaluate_candidates
 from .folds import KEYS, candidate_rows
-from .metrics import candidate_order, split_metrics
 
 
-PARAMETERS = {
-    "objective": "reg:squarederror",
-    "n_estimators": 100,
-    "learning_rate": 0.05,
-    "max_depth": 3,
-    "tree_method": "hist",
-    "random_state": 42,
-    "n_jobs": 1,
-}
+PARAMETERS = {**TREE_PARAMETERS, "objective": "reg:squarederror"}
 
 
 def evaluate_regression(plan, table, *, n_folds=5):
@@ -38,38 +30,9 @@ def evaluate_regression(plan, table, *, n_folds=5):
     predictions = rows[KEYS + ["fold", "algorithm", "macro_f1"]].merge(
         features, on=SPLIT, validate="many_to_one"
     )
-    x = predictions[FEATURE_COLUMNS].replace([np.inf, -np.inf], np.nan)
-    # Fixed vocabulary, including candidates with no successful training runs.
-    identity = pd.get_dummies(predictions["algorithm"], dtype=float)[list(ALGORITHMS)]
-    y = predictions["macro_f1"]
-    predictions["predicted_macro_f1"] = np.nan
-    for fold in range(1, n_folds + 1):
-        test = predictions["fold"].eq(fold)
-        train = ~test & y.notna()
-        if not train.any():
-            raise ValueError(f"No successful training runs for fold {fold}")
-        x_train, x_test = preprocess(x.loc[train], x.loc[test])
-        model = XGBRegressor(**PARAMETERS)
-        model.fit(np.column_stack((x_train, identity.loc[train])), y.loc[train])
-        predictions.loc[test, "predicted_macro_f1"] = model.predict(
-            np.column_stack((x_test, identity.loc[test]))
-        )
-
-    predictions = predictions.drop(columns=FEATURE_COLUMNS)
-    results = []
-    # candidate_rows expands each split in benchmark order.
-    for _, split in predictions.groupby(SPLIT, sort=False):
-        scores = split["predicted_macro_f1"].to_numpy(dtype=float)
-        order = candidate_order(scores)
-        predictions.loc[split.index[order], "rank"] = np.arange(1, len(order) + 1)
-        predictions.loc[split.index, "recommendation"] = ALGORITHMS[order[0]]
-        if split["macro_f1"].notna().all():
-            record = split.iloc[0][KEYS + ["fold"]].to_dict()
-            record.update(split_metrics(split["macro_f1"], scores))
-            results.append(record)
-
-    predictions["rank"] = predictions["rank"].astype(int)
-    return predictions.sort_values(SPLIT + ["rank"], ignore_index=True), pd.DataFrame(results)
+    return evaluate_candidates(
+        predictions, partial(XGBRegressor, **PARAMETERS), n_folds=n_folds, ranking=False
+    )
 
 
 def score_errors(predictions):
