@@ -446,6 +446,15 @@ Call `resolved_config()` to see the settings used for each model.
 - [The benchmark loop](src/benchmark/runner.py) selects pending tasks and candidates. [Execution](src/benchmark/execution.py) enforces the deadline for each [worker](src/benchmark/worker.py), which fits the model, predicts and scores it.
 - [Results](src/benchmark/results.py) saves outcomes and predictions. [Metadata](src/benchmark/metadata.py) identifies each experiment and records its settings.
 
+## Compare recommendation strategies
+
+Run `python -m src.meta_evaluation --pilot` to check the pipeline, then
+`python -m src.meta_evaluation` for the full comparison using saved results.
+The [evaluation protocol](meta-evaluation-protocol.md) describes how Single
+Best, the most frequent winner and a Random Forest classifier use the same
+grouped folds. See the [full results](reports/meta-evaluation/full/summary.csv)
+for mean regret, winner accuracy (Top-1) and ranking metrics.
+
 ## Benchmark saved holdouts
 
 Install the project dependencies and run from the repository root. Start with a

@@ -1,15 +1,16 @@
+import json
+
+import numpy as np
 import pandas as pd
 import pytest
 from sklearn.dummy import DummyRegressor
 
-import numpy as np
 from src.meta_evaluation import preprocess, evaluate
 
 from src.benchmark import ROOT, ALGORITHMS
 from src.meta_dataset import DATA_DIR, SPLIT
 from src.meta_evaluation.folds import assign_folds, check_results
 from src.meta_evaluation.metrics import split_metrics, summarize
-from sklearn.dummy import DummyRegressor
 from src.meta_features import FEATURE_COLUMNS
 
 
@@ -352,7 +353,7 @@ def test_skipped_run_clears_previous_metrics(tmp_path, monkeypatch):
     monkeypatch.setattr("sys.argv", ["meta_evaluation"])
     cli.main()
     output = tmp_path / "reports/meta-evaluation/full"
-    metrics = [output / name for name in ("summary.csv", "per_split.csv")]
+    metrics = [output / name for name in ("summary.csv", "per_split.csv", "settings.json")]
     assert all(path.is_file() for path in metrics)
 
     table = pd.read_csv(DATA_DIR / "meta_dataset.csv")
@@ -367,3 +368,103 @@ def test_skipped_run_clears_previous_metrics(tmp_path, monkeypatch):
     coverage = pd.read_csv(output / "coverage.csv", index_col="fold")
     assert coverage.loc[1, "complete"] == 0
     assert coverage.loc[1, "excluded"] == len(held_out)
+
+
+def test_winner_frequencies_and_ties():
+    from src.meta_evaluation.strategies import STRATEGIES, make_recommender
+
+    x = np.ones((2, 14))
+    scores = np.array([
+        [0, 0.8, 0, 0, 0.8],
+        [0, 0.1, 0, 0, 0.9],
+    ])
+    dummy = make_recommender(STRATEGIES["most_frequent"])
+    dummy.fit(x, scores)
+    # The first tie gives KNN one win. The frequency tie also favours KNN.
+    ranking = dummy.predict(x[:1])[0]
+    np.testing.assert_allclose(ranking, [0, 0.5, 0, 0, 0.5])
+    assert split_metrics(scores[0], ranking)["recommendation"] == "knn"
+
+    baseline = make_recommender(STRATEGIES["single_best"])
+    baseline.fit(x, scores)
+    assert baseline.predict(x[:1])[0].argmax() == ALGORITHMS.index("xgboost")
+
+
+def test_forest_learns_winners_with_missing_classes():
+    from src.meta_evaluation.strategies import STRATEGIES, make_recommender
+
+    forest = make_recommender(STRATEGIES["random_forest"])
+    x = np.repeat([np.zeros(14), np.ones(14)], 10, axis=0)
+    scores = np.repeat(np.eye(5)[[1, 4]], 10, axis=0)
+    forest.fit(x, scores)
+    probabilities = forest.predict(x[[0, -1]])
+    np.testing.assert_array_equal(probabilities.argmax(axis=1), [1, 4])
+    assert (probabilities[:, [0, 2, 3]] == 0).all()
+
+
+def test_pilot_recommendations_use_training_splits(tmp_path, monkeypatch):
+    from src.meta_evaluation import __main__ as cli
+
+    table = pd.read_csv(DATA_DIR / "meta_dataset.csv").sample(frac=1, random_state=42)
+    path = tmp_path / "shuffled.csv"
+    table.to_csv(path, index=False)
+    monkeypatch.setattr(cli, "ROOT", tmp_path)
+    monkeypatch.setattr("sys.argv", ["meta_evaluation", "--pilot", "--table", str(path)])
+    cli.main()
+
+    output = tmp_path / "reports/meta-evaluation/pilot"
+    settings = json.loads((output / "settings.json").read_text())
+    assert settings["features"] == list(FEATURE_COLUMNS)
+    assert len(settings["features"]) == 14
+    assert settings["methods"]["random_forest"]["parameters"]["random_state"] == 42
+
+    folds = pd.read_csv(output / "folds.csv")
+    results = pd.read_csv(output / "per_split.csv")
+    assert len(results) == 30
+    assert not results.duplicated(["method", *SPLIT]).any()
+    scores = table.merge(folds, on=SPLIT, validate="many_to_one")
+    for fold, held_out in results.groupby("fold"):
+        train = scores[scores["fold"] != fold]
+        scores_by_split = train.pivot(
+            index=SPLIT, columns="algorithm", values="macro_f1"
+        )[list(ALGORITHMS)]
+        winners = scores_by_split.idxmax(axis=1)
+        counts = winners.value_counts().reindex(ALGORITHMS, fill_value=0)
+        expected_picks = {
+            "single_best": scores_by_split.mean().idxmax(),
+            "most_frequent": counts.idxmax(),
+        }
+        for method, expected in expected_picks.items():
+            picks = held_out.loc[held_out["method"] == method, "recommendation"]
+            assert len(picks) == folds["fold"].eq(fold).sum()
+            assert picks.eq(expected).all()
+
+
+def test_comparison_is_independent_of_held_out_scores(tmp_path, monkeypatch):
+    from src.meta_evaluation import __main__ as cli
+
+    monkeypatch.setattr(cli, "ROOT", tmp_path)
+    output = tmp_path / "reports/meta-evaluation/full"
+    table = pd.read_csv(DATA_DIR / "meta_dataset.csv")
+    path = tmp_path / "scores.csv"
+    monkeypatch.setattr("sys.argv", ["meta_evaluation", "--table", str(path)])
+
+    def run():
+        table.to_csv(path, index=False)
+        cli.main()
+        results = pd.read_csv(output / "per_split.csv")
+        assert set(results["method"]) == {"single_best", "most_frequent", "random_forest"}
+        assert results.groupby(SPLIT)["method"].nunique().eq(3).all()
+        assert len(results) == 3 * 70
+        assert results["mae"].notna().equals(results["method"].eq("single_best"))
+        return results[results["fold"] == 1].set_index(["method", *SPLIT]).sort_index()
+
+    before = run()
+    held_out = before.index.get_level_values("task_id")
+    table.loc[table["task_id"].isin(held_out), "macro_f1"] = 0.0
+    after = run()
+
+    pd.testing.assert_series_equal(before["recommendation"], after["recommendation"])
+    assert before["regret"].gt(0).any()
+    assert after["best_macro_f1"].eq(0).all()
+    assert after["regret"].eq(0).all()

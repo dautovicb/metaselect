@@ -165,43 +165,68 @@ equal importance to each dataset family.
 For RMSE, squared errors are averaged before taking the final
 square root.
 
-## 7. Pilot evaluation
+## 7. Recommendation strategies
 
-A DummyRegressor is used as a baseline. It predicts each algorithm's
-mean macro-F1 score from the training folds.
+Each method uses the same saved folds and complete splits. The evaluator
+creates a fresh estimator for each fold.
 
-The pilot includes 10 tasks across six groups, with 50 successful
-candidate results and no exclusions.
+| Method | How it ranks candidates |
+|---|---|
+| Single Best Algorithm (`single_best`) | A mean DummyRegressor estimates each candidate's average macro-F1 on training splits. The highest mean wins. |
+| Most frequent winner (`most_frequent`) | A DummyClassifier with `strategy="prior"` ranks by training win frequency. Its first choice is the most frequent winner. |
+| Random Forest (`random_forest`) | A RandomForestClassifier with 100 trees and seed 42 ranks by predicted winner probability from the 14 training meta-features. |
 
-| Metric | Group-level | Task-level |
-|---|---:|---:|
-| Mean regret | 0.0385 | 0.0328 |
-| Top-1 | 0.3667 | 0.3000 |
-| Top-3 | 0.4000 | 0.4000 |
-| NDCG@5 | 0.9893 | 0.9900 |
-| MAE | 0.1909 | 0.1538 |
-| RMSE | 0.2153 | 0.1822 |
+For both classifiers, each training split contributes one label. If several
+candidates tie for the highest observed macro-F1, the first in benchmark
+order supplies the label. The order is logistic regression, KNN, decision
+tree, Random Forest, then XGBoost. The same order breaks ties in mean
+scores, win counts and predicted probabilities. Candidates with no training
+wins receive zero probability and retain their place in the candidate set.
 
-The pilot uses separate grouped fold assignments.
+On held-out splits, **Top-1 is winner accuracy** and accepts any tied winner.
+The Virtual Best Algorithm is the highest observed macro-F1 on that split
+(`best_macro_f1`). It provides the reference for regret and never makes a
+recommendation. Only Single Best predicts macro-F1, so the classifier rows
+leave MAE and RMSE blank.
 
-## 8. Full benchmark evaluation
+## 8. Pilot and full benchmark results
+
+The [pilot](reports/meta-evaluation/pilot/summary.csv) checks the evaluation
+procedure on 10 tasks across six groups with 50 successful candidate results.
+It has its own grouped fold assignments.
 
 The [full benchmark](reports/cc18-report.md) contains 360 candidate
 results across 72 tasks in 59 groups. XGBoost timed out on Devnagari-Script
 (task 167121) and CIFAR-10 (task 167124). Both tasks are excluded from
 training and evaluation, leaving 70 complete tasks in 57 groups.
 
-Each fold trains the same DummyRegressor baseline on 56 tasks and
-tests it on 14. No dataset group crosses a fold boundary.
+Each method trains on 56 tasks and tests on 14 per fold. No dataset group
+crosses a fold boundary.
 
-| Metric | Group-level | Task-level |
-|---|---:|---:|
-| Mean regret | 0.0109 | 0.0121 |
-| Top-1 | 0.3889 | 0.3857 |
-| Top-3 | 0.7749 | 0.7571 |
-| NDCG@5 | 0.9938 | 0.9935 |
-| MAE | 0.1472 | 0.1452 |
-| RMSE | 0.1789 | 0.1739 |
+The [evaluator](src/meta_evaluation/__init__.py) groups the 350 eligible
+candidate rows by `task_id` and `split_id`. It checks that the five rows
+agree on all 14 features and pivots their scores into five columns. This
+gives 70 feature rows and 70 matching score rows.
+
+For fold 1, the evaluator trains on folds 2–5 and saves predictions only
+for fold 1. Repeating this for all five folds gives each task one held-out
+prediction per method, or 210 rows in `per_split.csv`. Single Best chooses
+one algorithm per training set. XGBoost had the highest training mean in
+all five full folds. In the pilot, Logistic Regression led in fold 5.
+
+| Weighting | Method | Mean regret ↓ | Top-1 | Top-3 | NDCG@5 | MAE | RMSE |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Group | Single Best | 0.0109 | 0.3889 | 0.7749 | 0.9938 | 0.1472 | 0.1789 |
+| Group | Most frequent | 0.0143 | 0.3450 | 0.9386 | 0.9931 | — | — |
+| Group | Random Forest | 0.0239 | 0.4035 | 0.8070 | 0.9895 | — | — |
+| Task | Single Best | 0.0121 | 0.3857 | 0.7571 | 0.9935 | 0.1452 | 0.1739 |
+| Task | Most frequent | 0.0165 | 0.3000 | 0.9143 | 0.9928 | — | — |
+| Task | Random Forest | 0.0227 | 0.3857 | 0.8000 | 0.9899 | — | — |
+
+Single Best achieved the lowest mean regret under both weightings.
+Random Forest picked a winner slightly more often with equal group weights,
+but its mistakes cost more macro-F1 on average. In this comparison, using
+dataset characteristics to predict the winner did not improve mean regret.
 
 See the [summary](reports/meta-evaluation/full/summary.csv) and
 [per-split results](reports/meta-evaluation/full/per_split.csv).
@@ -245,9 +270,11 @@ Reports are stored in `reports/meta-evaluation/full/` and
 | folds.csv | Fold assignments |
 | coverage.csv | Complete and excluded splits |
 | exclusions.csv | Excluded candidates and reasons |
-| per_split.csv | Individual recommendations and metrics |
-| summary.csv | Aggregated evaluation metrics |
+| per_split.csv | One recommendation and its metrics per method and held-out split |
+| summary.csv | Group and task averages per method |
+| settings.json | Candidate order, feature list, scikit-learn version, model parameters and seeds |
 
+The CLI validates saved folds against the inventory and creates them if missing.
 Custom tables use the same output directory as the selected scope.
 Each validated run clears previous metrics before writing new coverage.
 If any fold has no complete splits, the run skips evaluation and leaves
@@ -262,4 +289,5 @@ python -m pytest tests/test_meta_evaluation.py -v
 Tests cover fold reproducibility, group isolation, training-only
 preprocessing, incomplete results, ties, hand-calculated metrics,
 result aggregation and cross-validation with known outcomes,
-and removal of stale metrics after a skipped run.
+missing winner classes, unchanged recommendations after held-out score
+changes and removal of stale metrics after a skipped run.
