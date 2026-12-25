@@ -424,7 +424,7 @@ requires all 480 new outcomes, including failures. It combines them with the
 360 CC18 outcomes in `reports/cc18` and writes `data/tabzilla/meta_dataset.csv`.
 The original pilot and CC18 tables stay separate. See the
 [expanded import checks](tabzilla-collection.md#expanded-meta-dataset) before
-using the new table. The existing recommendation reports still describe CC18.
+using the new table. The original CC18 reports remain separate.
 
 ## Train and compare five models
 
@@ -473,7 +473,12 @@ Call `resolved_config()` to see the settings used for each model.
 
 ## Compare recommendation strategies
 
-Run `python -m src.meta_evaluation --pilot` to check the pipeline, then
+Run `python -m src.meta_evaluation --expanded` to evaluate the five unchanged
+strategies on the combined collection. The [expanded results](reports/meta-evaluation/expanded/README.md)
+cover 160 complete tasks in 137 families. XGBRanker had the lowest family-weighted
+regret (0.02104). XGBRegressor had the lowest task-weighted regret (0.02106).
+
+For CC18, run `python -m src.meta_evaluation --pilot` to check the pipeline, then
 `python -m src.meta_evaluation` for the full comparison using saved results.
 The [evaluation protocol](meta-evaluation-protocol.md) describes how Single
 Best, the most frequent winner, Random Forest, XGBRegressor and XGBRanker
