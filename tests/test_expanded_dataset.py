@@ -156,3 +156,16 @@ def test_prediction_and_split_verification(batch):
     split.write_text("{}")
     with pytest.raises(ValueError, match="checksum"):
         verify_artifacts(batch, runs, hashes)
+
+
+def test_published_expansion_rebuilds_from_both_compact_batches():
+    table = build_expanded_dataset(CC18.parent / "tabzilla")
+    assert table.to_csv(index=False) == (EXPANDED / "meta_dataset.csv").read_text()
+    assert len(table) == 840 and table.run_id.nunique() == 840
+    assert len(meta_dataset.training_data(table)[1]) == 823
+    complete = table.groupby("task_id").macro_f1.count().eq(len(ALGORITHMS))
+    assert complete.sum() == 160
+    assert table[table.task_id.isin(complete[complete].index)].dataset_group_id.nunique() == 137
+    assert table.status.value_counts().to_dict() == {
+        "ok": 823, "memory_limit": 10, "timeout": 6, "error": 1,
+    }
