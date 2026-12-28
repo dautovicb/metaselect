@@ -1,14 +1,12 @@
-"""Compare information and Fisher descriptors on the frozen expanded folds."""
+"""Compare information and Fisher descriptors on the frozen folds."""
 import argparse
-import json
 from io import StringIO
 
 import numpy as np
 import pandas as pd
 
 from ..benchmark import ROOT
-from ..expanded_dataset import CC18, EXPANDED, build_expanded_dataset
-from ..meta_dataset import SPLIT
+from ..meta_dataset import DATA_DIR, SPLIT, load_published_table
 from ..meta_features import FEATURE_COLUMNS
 from ..supervised_features import MI_COLUMNS, FISHER_COLUMNS, benchmark_features
 from .folds import assign_folds
@@ -16,8 +14,8 @@ from .metrics import summarize
 from .ranking import evaluate_ranking
 from .regression import evaluate_regression, score_errors
 
-OUTPUT = ROOT / "reports/meta-evaluation/supervised"
-BASE = OUTPUT.parent / "expanded"
+OUTPUT = ROOT / "results/supervised"
+BASE = OUTPUT.parent / "baseline"
 VARIANTS = {"baseline": [], "information": MI_COLUMNS, "fisher": FISHER_COLUMNS,
             "both": MI_COLUMNS + FISHER_COLUMNS}
 
@@ -54,25 +52,20 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--extract", action="store_true", help="Recompute from OpenML training splits")
     args = parser.parse_args()
-    batch = CC18.parent / "tabzilla"
-    snapshot = EXPANDED / "meta_dataset.csv"
-    if build_expanded_dataset(batch).to_csv(index=False) != snapshot.read_text():
-        parser.error("Expanded table differs from benchmark batches")
-    table = pd.read_csv(snapshot).drop(columns="batch_id")
+    table = load_published_table(DATA_DIR).drop(columns="batch_id")
     plan = pd.read_csv(BASE / "folds.csv")
-    if not plan.equals(assign_folds(pd.read_csv(EXPANDED / "benchmark_inventory.csv"))):
-        parser.error("Published folds differ from the expanded inventory")
+    if not plan.equals(assign_folds(pd.read_csv(DATA_DIR / "benchmark_inventory.csv"))):
+        parser.error("Published folds differ from the inventory")
 
-    path = OUTPUT / "features.csv"
+    path = DATA_DIR / "supervised_features.csv"
     if args.extract:
-        hashes = json.loads((batch / "metadata.json").read_text())["experiment"]["collection_sha256"]
-        extracted = pd.DataFrame(benchmark_features(EXPANDED, ROOT / "data/cache/openml", hashes))
+        extracted = pd.DataFrame(benchmark_features(DATA_DIR, ROOT / "data/cache/openml"))
         snapshot_csv = extracted.to_csv(index=False)
         features = pd.read_csv(StringIO(snapshot_csv))
     else:
         features = pd.read_csv(path)
     if not features[SPLIT].sort_values(SPLIT, ignore_index=True).equals(plan[SPLIT]):
-        parser.error("Expected one feature row per expanded split")
+        parser.error("Expected one feature row per split")
     table = table.merge(features[SPLIT + MI_COLUMNS + FISHER_COLUMNS], on=SPLIT, validate="many_to_one")
     published = pd.read_csv(BASE / "per_split.csv")
     most_frequent = published.loc[published.method == "most_frequent"]

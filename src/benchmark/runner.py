@@ -75,7 +75,7 @@ def run(collection: Path, output: Path, tasks: list[int] | None, algorithms: lis
         # Prepare the original rows once. Each model reads the same local snapshot.
         with TemporaryDirectory() as temp:
             directory = Path(temp)
-            archive = folder / row["split_file"] if "decisions.csv" in hashes else None
+            archive = folder / row["split_file"] if "splits.csv" in hashes else None
             prepared = prepare(directory, collection, row, hashes[row["split_file"]], cache_dir, archive)
             for name in pending:
                 key = (row["task_id"], row["split_id"], name)
