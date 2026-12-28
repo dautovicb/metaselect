@@ -83,7 +83,7 @@ Each task contributes information about:
 - Computational cost of training and evaluation
 - Experimental configuration and data partitions
 
-The initial data collection is based on OpenML-CC18. Additional classification datasets may be considered to improve the diversity and statistical power of the meta-learning experiments.
+The initial data collection is based on OpenML-CC18. The [TabZilla collection and duplicate audit](tabzilla-collection.md) expands the available classification tasks in a separate directory. The published pilot and full results remain the CC18 baseline.
 
 Dataset licenses, provenance, suitability, and potential duplication are considered when constructing the benchmark collection.
 
@@ -401,6 +401,46 @@ together when you split the table for testing.
 The [ten-task pilot](reports/pilot-report.md) has its own table.
 Use `python -m src.meta_dataset reports/pilot --pilot` to rebuild it.
 
+### Build the expanded meta-dataset
+
+The [expanded table](data/tabzilla/meta_dataset.csv) contains 823 measured
+scores from 840 attempts. All five candidates finished on 160 tasks across
+137 families. See the [benchmark report](reports/tabzilla-report.md) for the
+failures and base classifier comparisons. Rebuild from the compact exports with
+`python -m src.meta_dataset reports/tabzilla --expanded`.
+
+To verify scores independently, extract the full Drive batch locally. Point
+`batch` at the directory containing `metadata.json` and `results.csv`. Keep
+`predictions/` and `splits/` alongside them for independent score verification.
+
+```sh
+batch="data/benchmarks/tabzilla/<batch-id>"
+python -m src.meta_dataset "$batch" --check-additions
+python -m src.meta_dataset "$batch" --expanded
+```
+
+The first command checks a snapshot without writing anything. The second
+requires all 480 new outcomes, including failures. It combines them with the
+360 CC18 outcomes in `reports/cc18` and writes `data/tabzilla/meta_dataset.csv`.
+The original pilot and CC18 tables stay separate. See the
+[expanded import checks](tabzilla-collection.md#expanded-meta-dataset) before
+using the new table. The original CC18 reports remain separate.
+
+## Dashboard
+
+```bash
+python -m pip install -r requirements.txt
+streamlit run app.py
+```
+
+Upload a CSV and pick the column to predict. `XGBRanker` orders the five models from
+the 14 meta-features. The app then trains all five on one 80/20 split and shows a
+comparison table, charts and error analysis. Without a file it uses
+[Titanic](examples/titanic.csv) from OpenML dataset 40945, without the `boat` and `body`
+columns because they reveal who survived. The other pages read the saved reports.
+
+[App](app.py) · [Upload functions](src/automl.py) · [Tests](tests/test_automl.py)
+
 ## Train and compare five models
 
 Suppose we want to predict whether a customer will cancel. We can try five models
@@ -448,12 +488,21 @@ Call `resolved_config()` to see the settings used for each model.
 
 ## Compare recommendation strategies
 
-Run `python -m src.meta_evaluation --pilot` to check the pipeline, then
+Run `python -m src.meta_evaluation --expanded` to evaluate the five unchanged
+strategies on the combined collection. The [expanded results](reports/meta-evaluation/expanded/README.md)
+cover 160 complete tasks in 137 families. XGBRanker had the lowest family-weighted
+regret (0.02104). XGBRegressor had the lowest task-weighted regret (0.02106).
+
+For CC18, run `python -m src.meta_evaluation --pilot` to check the pipeline, then
 `python -m src.meta_evaluation` for the full comparison using saved results.
 The [evaluation protocol](meta-evaluation-protocol.md) describes how Single
-Best, the most frequent winner and a Random Forest classifier use the same
-grouped folds. See the [full results](reports/meta-evaluation/full/summary.csv)
-for mean regret, winner accuracy (Top-1) and ranking metrics.
+Best, the most frequent winner, Random Forest, XGBRegressor and XGBRanker
+use the same grouped folds. The [comparison](reports/meta-evaluation/full/summary.csv)
+covers 70 complete tasks. The [XGBRanker results](reports/meta-evaluation/full/rankings.csv)
+show relative scores and ranks for all five algorithms on those tasks.
+The [XGBRegressor predictions](reports/meta-evaluation/full/predictions.csv)
+cover all 72 tasks, with [score errors](reports/meta-evaluation/full/score_errors.csv)
+calculated over the 358 measured candidates.
 
 ## Benchmark saved holdouts
 
@@ -507,16 +556,28 @@ Keep the same file when extending that experiment.
 
 ### Train on Colab
 
-1. Open [benchmark_colab.ipynb](notebooks/benchmark_colab.ipynb) in Colab with
-   a CPU runtime and mount Google Drive.
-2. Run the checkout cell to clone the public GitHub repository.
-   The checkout uses `issue-3-benchmark-runner` until the runner is merged into
-   `main`. Save the printed commit ID to reproduce the checkout.
-3. Install the dependencies with the next cell. Start with `tasks = [3]`, run
-   the training cell, then inspect the results and verify the score calculations.
-4. Set `tasks = None` and rerun the selection and training cells for all tasks.
+1. Open [benchmark_colab.ipynb](notebooks/benchmark_colab.ipynb) with a CPU
+   runtime and connect Google Drive. Save the commit ID printed during checkout.
+   The isolated environment pins Python 3.13.9 and XGBoost 3.4.1.
+2. Run the default TabZilla smoke test on Iris, Sonar, Dermatology, Colic and
+   Mushroom. Inspect the 25 outcomes and run the score verification cell.
+3. After checking the smoke test, set `tasks = None` and repeat steps 4–6 of
+   the notebook. The task list comes from the 96 `added` entries in the
+   [decision ledger](data/tabzilla/decisions.csv). The full target is **480
+   outcomes**, including recorded failures. The runner skips completed pairs,
+   leaving 455 after a completed smoke test. Avoid `--all` on the TabZilla
+   command line because it includes the original 72 tasks as well.
+4. After a reset, set `revision` to the same commit ID, restore the selection
+   and rerun the notebook. Keep dependencies and overrides fixed. Confirm the
+   printed batch directory matches. Use only one running notebook per batch.
 
-The notebook keeps the OpenML cache in `My Drive/metaselect-openml` and results
-in `My Drive/metaselect-results`. After a reset, rerun the cells with the same
-commit ID in `revision` and the same overrides. The runner skips saved outcomes
-and reuses cached datasets. No separate collection run or archive is needed.
+The notebook stores the OpenML cache in `My Drive/metaselect-openml` and the
+new batches in `My Drive/metaselect-results/tabzilla/<batch_id>`. Keep the
+whole batch including metadata, predictions and verified splits for issue #28.
+See [TabZilla benchmark preparation](tabzilla-collection.md#benchmark-readiness)
+for split restoration and memory limits. No collection run is required.
+
+For CC18, set `collection = "cc18"` and `tasks = [3]` or `None` for all 72
+tasks. This uses the original split files and `My Drive/metaselect-results`.
+Changes to runner code or protocol create a new batch. Use the original
+checkout and environment to resume a historical run.

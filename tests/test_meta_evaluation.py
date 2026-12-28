@@ -353,7 +353,10 @@ def test_skipped_run_clears_previous_metrics(tmp_path, monkeypatch):
     monkeypatch.setattr("sys.argv", ["meta_evaluation"])
     cli.main()
     output = tmp_path / "reports/meta-evaluation/full"
-    metrics = [output / name for name in ("summary.csv", "per_split.csv", "settings.json")]
+    metrics = [output / name for name in (
+        "summary.csv", "per_split.csv", "settings.json",
+        "predictions.csv", "score_errors.csv", "rankings.csv",
+    )]
     assert all(path.is_file() for path in metrics)
 
     table = pd.read_csv(DATA_DIR / "meta_dataset.csv")
@@ -420,7 +423,19 @@ def test_pilot_recommendations_use_training_splits(tmp_path, monkeypatch):
 
     folds = pd.read_csv(output / "folds.csv")
     results = pd.read_csv(output / "per_split.csv")
-    assert len(results) == 30
+    assert len(results) == 50
+    ranker = settings["methods"]["xgb_ranker"]
+    assert ranker["parameters"]["objective"] == "rank:pairwise"
+    assert ranker["parameters"]["random_state"] == 42
+    assert ranker["query"] == SPLIT
+    rankings = pd.read_csv(output / "rankings.csv")
+    assert len(rankings) == 50
+    picks = results.loc[results.method == "xgb_ranker"].set_index(SPLIT)
+    for key, split in rankings.groupby(SPLIT):
+        assert split["rank"].tolist() == [1, 2, 3, 4, 5]
+        assert split["ranking_score"].is_monotonic_decreasing
+        assert split["recommendation"].eq(split.iloc[0].algorithm).all()
+        assert picks.loc[key, "recommendation"] == split.iloc[0].algorithm
     assert not results.duplicated(["method", *SPLIT]).any()
     scores = table.merge(folds, on=SPLIT, validate="many_to_one")
     for fold, held_out in results.groupby("fold"):
@@ -453,18 +468,229 @@ def test_comparison_is_independent_of_held_out_scores(tmp_path, monkeypatch):
         table.to_csv(path, index=False)
         cli.main()
         results = pd.read_csv(output / "per_split.csv")
-        assert set(results["method"]) == {"single_best", "most_frequent", "random_forest"}
-        assert results.groupby(SPLIT)["method"].nunique().eq(3).all()
-        assert len(results) == 3 * 70
-        assert results["mae"].notna().equals(results["method"].eq("single_best"))
+        assert set(results["method"]) == {
+            "single_best", "most_frequent", "random_forest", "xgb_regressor", "xgb_ranker"
+        }
+        assert results.groupby(SPLIT)["method"].nunique().eq(5).all()
+        assert len(results) == 5 * 70
+        assert results["mae"].notna().equals(results["method"].isin(["single_best", "xgb_regressor"]))
         return results[results["fold"] == 1].set_index(["method", *SPLIT]).sort_index()
 
     before = run()
+    rankings = pd.read_csv(output / "rankings.csv")
+    assert len(rankings) == 350
+    assert rankings["macro_f1"].notna().all()
+    assert rankings["task_id"].nunique() == 70
+    assert not rankings["task_id"].isin([167121, 167124]).any()
+    predictions = pd.read_csv(output / "predictions.csv")
+    errors = pd.read_csv(output / "score_errors.csv").iloc[0]
+    assert len(predictions) == 360
+    assert predictions["predicted_macro_f1"].notna().all()
+    assert errors["measured"] == 358
+    assert errors["excluded"] == 2
+    residual = predictions["predicted_macro_f1"] - predictions["macro_f1"]
+    assert errors["mae"] == pytest.approx(residual.abs().mean())
+    assert errors["rmse"] == pytest.approx(np.sqrt((residual ** 2).mean()))
     held_out = before.index.get_level_values("task_id")
     table.loc[table["task_id"].isin(held_out), "macro_f1"] = 0.0
+    table["fit_seconds"] = 99999
     after = run()
+    updated_rankings = pd.read_csv(output / "rankings.csv")
+    held_out_rows = rankings["fold"].eq(1)
+    pd.testing.assert_frame_equal(
+        rankings.loc[held_out_rows].drop(columns="macro_f1"),
+        updated_rankings.loc[held_out_rows].drop(columns="macro_f1"),
+    )
+    updated = pd.read_csv(output / "predictions.csv")
+    test = predictions["fold"].eq(1)
+    pd.testing.assert_frame_equal(
+        predictions.loc[test].drop(columns="macro_f1"),
+        updated.loc[test].drop(columns="macro_f1"),
+    )
 
     pd.testing.assert_series_equal(before["recommendation"], after["recommendation"])
     assert before["regret"].gt(0).any()
     assert after["best_macro_f1"].eq(0).all()
     assert after["regret"].eq(0).all()
+
+
+def test_regression_uses_successful_rows_and_fixed_identity(example_results, monkeypatch):
+    from src.meta_evaluation import regression
+
+    plan, table = example_results
+    table[FEATURE_COLUMNS] = 0.0
+    table.loc[table.task_id == 2, FEATURE_COLUMNS] = 100.0
+    table["fit_seconds"] = 900
+    table["macro_f1"] = np.arange(10) / 10
+    table.loc[0, "status"] = "timeout"  # Even a numeric failed score is unusable.
+    table = table.sample(frac=1, random_state=42)
+    fits = []
+
+    class RecordingRegressor:
+        def __init__(self, **params):
+            assert params["random_state"] == 42
+
+        def fit(self, x, y):
+            # Each training fold has constant features. Including the test
+            # fold in preprocessing would make these nonzero.
+            np.testing.assert_array_equal(x[:, :14], 0)
+            fits.append((x[:, 14:], y.to_numpy()))
+
+        def predict(self, x):
+            np.testing.assert_array_equal(x[:, 14:], np.eye(5))
+            return np.array([0.1, 0.8, 0.8, 0.5, 0.4])
+
+    monkeypatch.setattr(regression, "XGBRegressor", RecordingRegressor)
+    predictions, metrics = regression.evaluate_regression(plan, table, n_folds=2)
+    assert len(fits) == 2
+    np.testing.assert_array_equal(fits[0][0], np.eye(5))
+    np.testing.assert_allclose(fits[0][1], np.arange(5, 10) / 10)
+    np.testing.assert_array_equal(fits[1][0], np.eye(5)[1:])
+    np.testing.assert_allclose(fits[1][1], np.arange(1, 5) / 10)
+    assert predictions["macro_f1"].isna().sum() == 1
+    assert metrics["task_id"].tolist() == [2]
+    assert metrics.iloc[0]["regret"] == pytest.approx(0.3)
+    for _, split in predictions.groupby(SPLIT):
+        assert split["rank"].tolist() == [1, 2, 3, 4, 5]
+        assert split["algorithm"].tolist() == [ALGORITHMS[i] for i in (1, 2, 3, 4, 0)]
+        assert split["recommendation"].eq("knn").all()
+
+
+def test_regression_predicts_missing_candidate(example_results):
+    from src.meta_evaluation.regression import evaluate_regression
+
+    plan, table = example_results
+    table[FEATURE_COLUMNS] = 1.0
+    predictions, metrics = evaluate_regression(plan, table.drop(index=1), n_folds=2)
+    assert len(predictions) == 10
+    assert metrics["task_id"].tolist() == [2]
+    missing = predictions[predictions["macro_f1"].isna()]
+    assert missing["algorithm"].tolist() == ["knn"]
+    assert missing["predicted_macro_f1"].iloc[0] == pytest.approx(0.85)
+
+
+def test_ranker_queries_are_splits_even_with_shared_tasks_and_families(example_results, monkeypatch):
+    from src.meta_evaluation import ranking
+
+    _, table = example_results
+    first = table[table.task_id == 1]
+    table = pd.concat([
+        table,
+        first.assign(split_id="holdout_1"),
+        first.assign(task_id=3, dataset_id=103),
+        first.assign(task_id=4, dataset_id=104),
+    ], ignore_index=True)
+    table[FEATURE_COLUMNS] = 0.0
+    table.loc[table.task_id == 2, FEATURE_COLUMNS] = 100.0
+    table["macro_f1"] = np.arange(len(table)) / len(table)
+    table.loc[table.index[-1], "status"] = "timeout"
+    plan = assign_folds(table.drop_duplicates(SPLIT), n_folds=2)
+    fits = []
+
+    class RecordingRanker:
+        def __init__(self, **params):
+            assert params["objective"] == "rank:pairwise"
+
+        def fit(self, x, y, *, group):
+            # All training tasks in this fold have identical features.
+            np.testing.assert_array_equal(x[:, :14], 0)
+            np.testing.assert_array_equal(x[:, 14:], np.tile(np.eye(5), (len(group), 1)))
+            fits.append((list(group), y.to_numpy()))
+
+        def predict(self, x):
+            return np.tile([-1, 2, 2, 0, 1], len(x) // 5)
+
+    monkeypatch.setattr(ranking, "XGBRanker", RecordingRanker)
+    rankings, metrics = ranking.evaluate_ranking(
+        plan, table.sample(frac=1, random_state=7), n_folds=2
+    )
+    assert len(fits) == 2
+    assert fits[0][0] == [5]
+    assert fits[1][0] == [5, 5, 5]
+    np.testing.assert_allclose(fits[0][1], np.arange(5, 10) / 25)
+    np.testing.assert_allclose(fits[1][1], np.r_[0:5, 10:20] / 25)
+    assert len(metrics) == 4
+    assert not {"mae", "rmse"}.intersection(metrics)
+    assert metrics["recommendation"].eq("knn").all()
+    assert metrics["regret"].to_numpy() == pytest.approx(3 / 25)
+    for _, split in rankings.groupby(SPLIT):
+        assert split.algorithm.tolist() == [ALGORITHMS[i] for i in (1, 2, 4, 3, 0)]
+
+
+def test_ranker_rejects_incomplete_fold_and_inconsistent_features(example_results):
+    from src.meta_evaluation.ranking import evaluate_ranking
+
+    plan, table = example_results
+    table[FEATURE_COLUMNS] = 0.0
+    with pytest.raises(ValueError, match="No complete test splits"):
+        evaluate_ranking(plan, table.drop(index=0), n_folds=2)
+    table.loc[0, FEATURE_COLUMNS[0]] = 1.0
+    with pytest.raises(ValueError, match="Inconsistent meta-features"):
+        evaluate_ranking(plan, table, n_folds=2)
+
+
+def test_expanded_evaluation_matches_held_out_scores(tmp_path, monkeypatch):
+    from src.meta_evaluation import __main__ as cli
+
+    monkeypatch.setattr(cli, "ROOT", tmp_path)
+    monkeypatch.setattr("sys.argv", ["meta_evaluation", "--expanded"])
+    cli.main()
+    reports = tmp_path / "reports/meta-evaluation"
+    output = reports / "expanded"
+    assert list(reports.iterdir()) == [output]
+    table = pd.read_csv(ROOT / "data/tabzilla/meta_dataset.csv")
+    settings = json.loads((output / "settings.json").read_text())
+    baseline = json.loads((ROOT / "reports/meta-evaluation/full/settings.json").read_text())
+    assert settings["methods"] == baseline["methods"]
+    assert settings["features"] == baseline["features"]
+    assert settings["benchmark_batches"] == sorted(table.batch_id.unique())
+
+    folds = pd.read_csv(output / "folds.csv")
+    assert folds.dataset_group_id.nunique() == 145
+    assert folds.groupby("dataset_group_id").fold.nunique().eq(1).all()
+    assert folds.fold.nunique() == 5
+    scores = table.pivot(index="task_id", columns="algorithm", values="macro_f1")
+    complete = scores[list(ALGORITHMS)].dropna()
+    assert len(complete) == 160
+    results = pd.read_csv(output / "per_split.csv")
+    assert set(results.method) == set(baseline["methods"])
+    assert len(results) == 800
+    assert not results.duplicated(["method", "task_id"]).any()
+    assert set(results.task_id) == set(complete.index)
+    assert results.dataset_group_id.nunique() == 137
+    for row in results.itertuples():
+        actual = complete.loc[row.task_id]
+        assert row.regret == pytest.approx(actual.max() - actual[row.recommendation])
+        assert row.top1 == int(actual.max() == actual[row.recommendation])
+
+    for fold, tasks in folds.groupby("fold"):
+        held_out = results[results.fold == fold]
+        assert set(held_out.task_id) == set(tasks.task_id) & set(complete.index)
+        train = complete[~complete.index.isin(tasks.task_id)]
+        picks = {"single_best": train.mean().idxmax(),
+                 "most_frequent": train.idxmax(axis=1).value_counts().reindex(ALGORITHMS).idxmax()}
+        for method, pick in picks.items():
+            assert held_out.loc[held_out.method == method, "recommendation"].eq(pick).all()
+
+    rankings = pd.read_csv(output / "rankings.csv")
+    predictions = pd.read_csv(output / "predictions.csv")
+    assert len(rankings) == 800 and set(rankings.task_id) == set(complete.index)
+    assert len(predictions) == 840 and predictions.macro_f1.count() == 823
+    assert predictions.predicted_macro_f1.notna().all()
+    assert len(pd.read_csv(output / "exclusions.csv")) == 17
+
+
+def test_expanded_rejects_unverified_table(tmp_path, monkeypatch):
+    from src.meta_evaluation import __main__ as cli
+
+    monkeypatch.setattr(cli, "ROOT", tmp_path)
+    data = ROOT / "data/tabzilla"
+    monkeypatch.setattr(cli, "EXPANDED", tmp_path)
+    (tmp_path / "benchmark_inventory.csv").write_bytes((data / "benchmark_inventory.csv").read_bytes())
+    original = (data / "meta_dataset.csv").read_text()
+    batches = pd.read_csv(data / "meta_dataset.csv").batch_id.unique()
+    (tmp_path / "meta_dataset.csv").write_text(original.replace(batches[0], batches[1], 1))
+    monkeypatch.setattr("sys.argv", ["meta_evaluation", "--expanded"])
+    with pytest.raises(SystemExit):
+        cli.main()
+    assert not (tmp_path / "reports").exists()

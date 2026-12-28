@@ -9,7 +9,7 @@ import platform
 import openml
 import pandas as pd
 
-from .splits import SPLIT_SEED, TEST_SIZE, split_dataset
+from .splits import SPLIT_SEED, TEST_SIZE, split_bytes, split_dataset
 from .loader import classification_task, configure_cache, load_dataset
 from ..meta_features import (
     CORRELATION_MAX_FEATURES, CORRELATION_SEED, FEATURE_COLUMNS,
@@ -38,7 +38,8 @@ def library_versions() -> dict:
 
 
 def collect_datasets(limit: int = 10, output_dir: Path | None = None,
-                     cache_dir: Path | None = None) -> dict:
+                     cache_dir: Path | None = None, *,
+                     tasks: list[int] | None = None) -> dict:
     """Process tasks in ascending ID order until limit successes or exhaustion.
 
     Rewrites this run's CSVs; existing OpenML cache entries are reused. Each task
@@ -52,13 +53,15 @@ def collect_datasets(limit: int = 10, output_dir: Path | None = None,
     configure_cache(cache_dir)
     versions = library_versions()
     rows, failures, attempted = [], [], []
+    suite_id = SUITE_ID if tasks is None else None
     task_ids = []
     started = datetime.now(timezone.utc).isoformat()
     try:
-        suite = openml.study.get_suite(SUITE_ID)
-        task_ids = sorted(set(int(task_id) for task_id in suite.tasks))
+        if tasks is None:
+            tasks = openml.study.get_suite(SUITE_ID).tasks
+        task_ids = sorted(set(int(task_id) for task_id in tasks))
     except Exception as exc:
-        failures.append(dict(suite_id=SUITE_ID, stage="suite", error_type=type(exc).__name__,
+        failures.append(dict(suite_id=suite_id, stage="suite", error_type=type(exc).__name__,
                              reason=str(exc)))
         LOGGER.error("Unable to retrieve suite %s: %s", SUITE_ID, exc)
 
@@ -66,7 +69,7 @@ def collect_datasets(limit: int = 10, output_dir: Path | None = None,
         if len(rows) >= limit:
             break
         attempted.append(task_id)
-        context = dict(suite_id=SUITE_ID, task_id=task_id)
+        context = dict(suite_id=suite_id, task_id=task_id)
         stage = "task"
         try:
             task = classification_task(task_id)
@@ -96,12 +99,9 @@ def collect_datasets(limit: int = 10, output_dir: Path | None = None,
             stage = "save_split"
             split_path = output_dir / split_file
             split_path.parent.mkdir(parents=True, exist_ok=True)
-            split_path.write_text(json.dumps({
-                "task_id": task_id, "split_id": split_id, "dataset_id": int(task.dataset_id),
-                "split_seed": SPLIT_SEED, "test_size": TEST_SIZE,
-                "strategy": strategy, "fallback_reason": reason,
-                "train_positions": train.tolist(), "test_positions": test.tolist(),
-            }, indent=2) + "\n", encoding="utf-8")
+            split_path.write_bytes(split_bytes(
+                task_id, task.dataset_id, train, test, strategy, reason
+            ))
             rows.append({**metadata, **features})
             LOGGER.info("%s | task=%s | samples=%s | features=%s | classes=%s | %s",
                         dataset.name, task_id, len(X), X.shape[1], y.nunique(), strategy)
@@ -121,7 +121,7 @@ def collect_datasets(limit: int = 10, output_dir: Path | None = None,
         output_dir / "failed_datasets.csv", index=False
     )
     manifest = {
-        "suite_id": SUITE_ID, "requested_limit": limit,
+        "suite_id": suite_id, "requested_limit": limit,
         "successful_datasets": len(rows), "failed_attempts": len(failures),
         "suite_task_ids": task_ids, "attempted_task_ids": attempted,
         "started_at_utc": started, "finished_at_utc": datetime.now(timezone.utc).isoformat(),

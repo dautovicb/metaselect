@@ -9,7 +9,7 @@ import pandas as pd
 
 from .benchmark import ALGORITHMS, ROOT
 from .benchmark.metadata import configuration_name, digest
-from .benchmark.results import IDENTITY
+from .benchmark.results import IDENTITY, write_atomic
 from .meta_features import FEATURE_COLUMNS
 
 DATA_DIR = ROOT / "data/processed"
@@ -53,6 +53,18 @@ def check_outcome(row):
         raise ValueError("Failed runs must have empty fit and prediction times")
 
 
+def check_run(row, metadata):
+    batch = metadata["batch_id"]
+    if row["batch_id"] != batch:
+        raise ValueError("Results belong to a different batch")
+    if row["session_id"] not in metadata["sessions"]:
+        raise ValueError("Unknown benchmark session")
+    name = configuration_name(row, row["algorithm"], batch)
+    if row["configuration"] != name or name not in metadata["configurations"]:
+        raise ValueError(f"Unexpected configuration for task {row['task_id']}")
+    check_outcome(row)
+
+
 def validate_meta_dataset(table, metadata, tasks):
     # start with the expected tasks so we also catch a task missing all five results.
     for task in tasks:
@@ -65,19 +77,11 @@ def validate_meta_dataset(table, metadata, tasks):
     if table.run_id.isna().any() or not table.run_id.is_unique:
         raise ValueError("Missing or duplicate run ID")
 
-    batch = metadata["batch_id"]
     hashes = metadata["experiment"]["collection_sha256"]
     files = {"dataset_summary.csv", "run_metadata.json"}
     for row in table.to_dict("records"):
         # a resumed run can have a new session, but it must use the same settings.
-        if row["batch_id"] != batch:
-            raise ValueError("Results belong to a different batch")
-        if row["session_id"] not in metadata["sessions"]:
-            raise ValueError("Unknown benchmark session")
-        name = configuration_name(row, row["algorithm"], batch)
-        if row["configuration"] != name or name not in metadata["configurations"]:
-            raise ValueError(f"Unexpected configuration for task {row['task_id']}")
-        check_outcome(row)
+        check_run(row, metadata)
 
         # if the runner could not read the split, it could only record a split error.
         split = row["split_file"]
@@ -104,19 +108,27 @@ def build_meta_dataset(batch, *, pilot=False):
         if not results.task_id.isin(tasks).all():
             raise ValueError("Unexpected task outside the suite")
 
+    table = attach_features(results, DATA_DIR)
+    validate_meta_dataset(table, metadata, tasks)
+
+    return compact_table(table)
+
+
+def attach_features(results, directory):
     keys = list(IDENTITY)
     columns = keys + ["dataset_name", "dataset_group_id", "total_n_classes"]
-    inventory = pd.read_csv(DATA_DIR / "benchmark_inventory.csv", usecols=columns)
-    features = pd.read_csv(DATA_DIR / "meta_features.csv", usecols=SPLIT + FEATURE_COLUMNS)
+    inventory = pd.read_csv(directory / "benchmark_inventory.csv", usecols=columns)
+    features = pd.read_csv(directory / "meta_features.csv", usecols=SPLIT + FEATURE_COLUMNS)
 
     # all five models share one dataset and one description of its training rows.
     table = results.merge(inventory, on=keys, validate="many_to_one")
     table = table.merge(features, on=SPLIT, validate="many_to_one")
     if len(table) != len(results):
         raise ValueError("A result has no matching inventory or feature row")
+    return table
 
-    validate_meta_dataset(table, metadata, tasks)
 
+def compact_table(table):
     # keep the detailed logs in results.csv. the class count here includes test rows.
     return table.drop(columns=[
         "total_n_classes", "traceback", "training_labels", "test_counts",
@@ -159,9 +171,30 @@ def summarize_results(table):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("batch", type=Path, help="folder with results.csv and metadata.json")
-    parser.add_argument("--pilot", action="store_true", help="only the original ten tasks")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--expanded", action="store_true", help="combine a full additions batch with CC18")
+    mode.add_argument("--check-additions", action="store_true", help="validate available additions without writing")
+    mode.add_argument("--pilot", action="store_true", help="only the original ten tasks")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
+
+    if args.expanded or args.check_additions:
+        from .expanded_dataset import EXPANDED, build_expanded_dataset
+
+        if args.check_additions and args.output:
+            parser.error("--check-additions never writes an output")
+        output = args.output or EXPANDED / "meta_dataset.csv"
+        if output.resolve() in {DATA_DIR / "meta_dataset.csv", ROOT / "reports/pilot/meta_dataset.csv"}:
+            parser.error("Choose an output separate from the original tables")
+        try:
+            table = build_expanded_dataset(args.batch, check_only=args.check_additions)
+        except (KeyError, OSError, TypeError, ValueError) as exc:
+            parser.error(str(exc))
+        if args.check_additions:
+            return
+        write_atomic(output, table.to_csv(index=False))
+        summarize_results(table)
+        return
 
     table = build_meta_dataset(args.batch, pilot=args.pilot)
     # rebuilding the pilot should never overwrite the full table.

@@ -6,6 +6,15 @@ import pandas as pd
 from ..benchmark import ALGORITHMS
 
 
+def candidate_order(values):
+    """Rank descending, preserving benchmark order for ties."""
+    # Validate predicted values.
+    if not np.isfinite(values).all():
+        raise ValueError("Predictions must be finite")
+
+    return np.argsort(-values, kind="stable")
+
+
 def split_metrics(observed, predicted, *, predict_scores=True):
     """Evaluate recommendations for one dataset split."""
 
@@ -16,17 +25,11 @@ def split_metrics(observed, predicted, *, predict_scores=True):
     if actual.shape != (len(ALGORITHMS),) or values.shape != actual.shape:
         raise ValueError("Expected five observed and five predicted values")
 
-    # Validate predicted values.
-    if not np.isfinite(values).all():
-        raise ValueError("Predictions must be finite")
+    order = candidate_order(values)
 
     # Validate observed macro-F1 scores.
     if not ((actual >= 0) & (actual <= 1)).all():
         raise ValueError("Invalid macro-F1 score")
-
-    # Rank candidates by predicted performance.
-    # Preserve the original algorithm order in case of ties.
-    order = np.argsort(-values, kind="stable")
 
     ranked = actual[order]
     best = actual.max()
