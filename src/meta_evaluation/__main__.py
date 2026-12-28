@@ -1,14 +1,19 @@
-"""Generate grouped evaluation folds and coverage reports."""
+"""Compare recommendation strategies on grouped evaluation folds."""
 import argparse
+import json
+from functools import partial
 from pathlib import Path
 import pandas as pd
-from sklearn.dummy import DummyRegressor
+import sklearn
+from sklearn.base import is_classifier
 
-from ..benchmark import ROOT
+from ..benchmark import ALGORITHMS, ROOT
+from ..meta_features import FEATURE_COLUMNS
 from ..meta_dataset import DATA_DIR, SPLIT, PILOT_TASKS
 from .folds import assign_folds, check_results
 from . import evaluate
 from .metrics import summarize
+from .strategies import STRATEGIES, make_recommender
 
 
 def main():
@@ -50,22 +55,29 @@ def main():
         if set(inventory["task_id"]) != set(PILOT_TASKS):
             parser.error("Pilot tasks missing from inventory")
 
-    # Generate five grouped folds.
-    plan = assign_folds(inventory)
-
     # Create the output directory.
     output_dir = ROOT / "reports/meta-evaluation" / scope
     output_dir.mkdir(parents=True, exist_ok=True)
+
+    # Reuse the saved assignments only if they match the current inventory.
+    folds_path = output_dir / "folds.csv"
+    plan = assign_folds(inventory)
+    if folds_path.exists():
+        saved = pd.read_csv(folds_path)
+        if not saved.equals(plan):
+            parser.error(f"Saved folds do not match inventory: {folds_path}")
+        plan = saved
 
     # Validate candidate results.
     valid_rows, issues = check_results(plan, table)
 
     # Invalidate previous metrics before publishing new coverage, even if
     # this run skips evaluation or fails during model fitting.
-    for name in ("per_split.csv", "summary.csv"):
+    for name in ("per_split.csv", "summary.csv", "settings.json"):
         (output_dir / name).unlink(missing_ok=True)
 
-    plan.to_csv(output_dir / "folds.csv", index=False)
+    if not folds_path.exists():
+        plan.to_csv(folds_path, index=False)
     issues.to_csv(output_dir / "exclusions.csv", index=False)
 
     # Count tasks and groups in each fold.
@@ -122,16 +134,32 @@ def main():
         print("Evaluation skipped. Empty test folds:", empty)
         return
 
-    # Predict each algorithm's mean score on the training folds.
-    results, _ = evaluate(plan, table, DummyRegressor)
+    results = {}
+    summaries = {}
+    for name, estimator in STRATEGIES.items():
+        results[name], _ = evaluate(
+            plan, table, partial(make_recommender, estimator),
+            predict_scores=not is_classifier(estimator),
+        )
+        summaries[name] = summarize(results[name])
 
-    summary = summarize(results)
-
-    # Save individual and aggregated evaluation results.
-    results.to_csv(output_dir / "per_split.csv", index=False)
+    per_split = pd.concat(results, names=["method"]).reset_index(level="method")
+    summary = pd.concat(summaries, names=["method", "weighting"])
+    per_split.to_csv(output_dir / "per_split.csv", index=False)
     summary.to_csv(output_dir / "summary.csv")
 
-    print("\nEvaluation results (training mean per algorithm):")
+    settings = {
+        "sklearn_version": sklearn.__version__,
+        "algorithm_order": ALGORITHMS,
+        "features": FEATURE_COLUMNS,
+        "methods": {
+            name: {"estimator": type(model).__name__, "parameters": model.get_params()}
+            for name, model in STRATEGIES.items()
+        },
+    }
+    (output_dir / "settings.json").write_text(json.dumps(settings, indent=2) + "\n")
+
+    print("\nEvaluation results:")
     print(summary.to_string(float_format="{:.4f}".format))
 
 
