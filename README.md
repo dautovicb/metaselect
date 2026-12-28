@@ -493,6 +493,10 @@ strategies on the combined collection. The [expanded results](reports/meta-evalu
 cover 160 complete tasks in 137 families. XGBRanker had the lowest family-weighted
 regret (0.02104). XGBRegressor had the lowest task-weighted regret (0.02106).
 
+Run `python -m src.meta_evaluation.supervised` to compare the original 14 features
+with [mutual information and Fisher scores](reports/meta-evaluation/supervised/README.md)
+on the same folds.
+
 For CC18, run `python -m src.meta_evaluation --pilot` to check the pipeline, then
 `python -m src.meta_evaluation` for the full comparison using saved results.
 The [evaluation protocol](meta-evaluation-protocol.md) describes how Single

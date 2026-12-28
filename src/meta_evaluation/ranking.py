@@ -14,7 +14,7 @@ from .folds import KEYS, check_results
 RANKER_PARAMETERS = {**TREE_PARAMETERS, "objective": "rank:pairwise"}
 
 
-def evaluate_ranking(plan, table, *, n_folds=5):
+def evaluate_ranking(plan, table, *, n_folds=5, feature_columns=FEATURE_COLUMNS):
     """Return held-out relative scores and metrics for complete queries."""
     validate_plan(plan, n_folds)
     rows, _ = check_results(plan, table)
@@ -22,10 +22,11 @@ def evaluate_ranking(plan, table, *, n_folds=5):
     if missing:
         raise ValueError(f"No complete test splits in folds {missing}")
 
-    if rows[SPLIT + FEATURE_COLUMNS].drop_duplicates().duplicated(SPLIT).any():
+    if rows[SPLIT + feature_columns].drop_duplicates().duplicated(SPLIT).any():
         raise ValueError("Inconsistent meta-features for the same split")
 
-    predictions = rows[KEYS + ["fold", "algorithm", "macro_f1"] + FEATURE_COLUMNS].copy()
+    predictions = rows[KEYS + ["fold", "algorithm", "macro_f1"] + feature_columns].copy()
     return evaluate_candidates(
-        predictions, partial(XGBRanker, **RANKER_PARAMETERS), n_folds=n_folds, ranking=True
+        predictions, partial(XGBRanker, **RANKER_PARAMETERS), n_folds=n_folds,
+        feature_columns=feature_columns, ranking=True
     )
