@@ -1,0 +1,32 @@
+size,portfolio,omitted,regret,tasks_missing_winner
+1,logistic_regression,,0.08834586017176696,124
+1,knn,,0.08622115485633342,139
+1,decision_tree,,0.0657897892808702,139
+1,random_forest,,0.0258226948974932,104
+1,xgboost,,0.02732690131283586,93
+2,logistic_regression + knn,,0.04986821791391164,107
+2,logistic_regression + decision_tree,,0.03306602898047872,109
+2,logistic_regression + random_forest,,0.013695428736818322,76
+2,logistic_regression + xgboost,,0.016397635249659842,64
+2,knn + decision_tree,,0.03736293911660794,124
+2,knn + random_forest,,0.019663682840662024,89
+2,knn + xgboost,,0.02082535422539749,79
+2,decision_tree + random_forest,,0.016416239745525103,91
+2,decision_tree + xgboost,,0.01625237114858888,82
+2,random_forest + xgboost,,0.007897575094653799,48
+3,logistic_regression + knn + decision_tree,,0.02470055773489606,95
+3,logistic_regression + knn + random_forest,,0.010988050535006733,62
+3,logistic_regression + knn + xgboost,,0.014174601626050673,50
+3,logistic_regression + decision_tree + random_forest,,0.008161551731285865,66
+3,logistic_regression + decision_tree + xgboost,,0.009081194338312894,54
+3,logistic_regression + random_forest + xgboost,,0.004258578594959345,23
+3,knn + decision_tree + random_forest,,0.012382943303453353,77
+3,knn + decision_tree + xgboost,,0.011636691787434627,68
+3,knn + random_forest + xgboost,,0.005865315840952445,34
+3,decision_tree + random_forest + xgboost,,0.004353523776240264,38
+4,logistic_regression + knn + decision_tree + random_forest,xgboost,0.006307403411650794,52
+4,logistic_regression + knn + decision_tree + xgboost,random_forest,0.007479490386585542,40
+4,logistic_regression + knn + random_forest + xgboost,decision_tree,0.002813877230958546,9
+4,logistic_regression + decision_tree + random_forest + xgboost,knn,0.0012861317608246338,14
+4,knn + decision_tree + random_forest + xgboost,logistic_regression,0.002543517580265993,24
+5,logistic_regression + knn + decision_tree + random_forest + xgboost,,0.0,0
