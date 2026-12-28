@@ -49,7 +49,8 @@ def time_chart(data, detail):
 # ---------- upload page ----------
 
 def show_ranking(run, table):
-    st.subheader("Algorithm ranking")
+    st.subheader("MetaSelect’s recommended ranking")
+    st.caption("Based on past datasets, our recommender predicts which algorithms will perform best on yours.")
     st.dataframe(run["ranking"][["rank", "algorithm"]], hide_index=True, width="content")
     unusual = automl.unusual_features(run["features"], table)
     if unusual:
@@ -57,7 +58,7 @@ def show_ranking(run, table):
 
 
 def show_comparison(run):
-    st.subheader("Model comparison")
+    st.subheader("Measured performance on your test data")
     result = automl.compare(run["outcomes"], run["ranking"])
     st.dataframe(result, hide_index=True)
     for name, outcome in run["outcomes"].items():
@@ -143,20 +144,24 @@ def upload_page():
         except (ValueError, MemoryError) as error:
             st.error(str(error))
             return
+        ranking = automl.rank_algorithms(features, table)
         outcomes = {}
+        run = dict(choice=choice, X=X, features=features, ranking=ranking, outcomes=outcomes)
+        show_ranking(run, table)
         with st.status("Training five models", expanded=True) as status:
             for name, outcome in automl.train_models(X, y, train, test, categorical, TIMEOUT):
                 outcomes[name] = outcome
                 st.write(f"{name}: {outcome['status']}")
             status.update(label="Finished", state="complete", expanded=False)
-        st.session_state["run"] = dict(choice=choice, X=X, features=features,
-                                       ranking=automl.rank_algorithms(features, table), outcomes=outcomes)
-    run = st.session_state.get("run")
-    if run and run["choice"] == choice:
+        st.session_state["run"] = run
+    else:
+        run = st.session_state.get("run")
+        if not run or run["choice"] != choice:
+            return
         show_ranking(run, table)
-        names = show_comparison(run)
-        if names:
-            show_errors(run, names)
+    names = show_comparison(run)
+    if names:
+        show_errors(run, names)
 
 
 # ---------- research pages ----------

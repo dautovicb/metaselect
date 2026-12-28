@@ -1,6 +1,7 @@
 import numpy as np
 import pandas as pd
 import pytest
+import streamlit as st
 from streamlit.testing.v1 import AppTest
 
 from src import automl
@@ -57,12 +58,32 @@ def test_error_rate_sorts_number_codes():
     assert automl.error_rate(values, values.eq(1))["value"].tolist() == ["1", "2", "3"]
 
 
-def test_example_runs_from_upload_page_to_error_analysis():
+def test_example_runs_from_upload_page_to_error_analysis(monkeypatch):
+    events = []
+    dataframe = st.dataframe
+    train_models = automl.train_models
+
+    def record_table(data, *args, **kwargs):
+        if list(data.columns) == ["rank", "algorithm"]:
+            events.append("ranking displayed")
+        return dataframe(data, *args, **kwargs)
+
+    def record_training(*args, **kwargs):
+        events.append("training started")
+        return train_models(*args, **kwargs)
+
+    monkeypatch.setattr(st, "dataframe", record_table)
+    monkeypatch.setattr(automl, "train_models", record_training)
     app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=120).run()
     assert app.title[0].value == "Upload"
     app.button[0].click().run()
     assert not app.exception and not app.error
-    assert "Error analysis" in [item.value for item in app.subheader]
+    assert events == ["ranking displayed", "training started"]
+    assert [item.value for item in app.subheader] == [
+        "MetaSelect’s recommended ranking", "Measured performance on your test data", "Error analysis"
+    ]
+    app.run()
+    assert not app.exception and events == ["ranking displayed", "training started", "ranking displayed"]
 
 
 def test_upload_may_have_a_column_called_actual():
