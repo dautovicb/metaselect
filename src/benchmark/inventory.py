@@ -14,16 +14,16 @@ from ..datasets.groups import assign_dataset_groups
 DATA_DIR = ROOT / "data" / "processed"
 
 
-def load_collection_data():
+def load_collection_data(directory=DATA_DIR):
     """Load the existing benchmark collection outputs."""
 
-    summary = pd.read_csv(DATA_DIR / "dataset_summary.csv")
+    summary = pd.read_csv(directory / "dataset_summary.csv")
 
-    failures = pd.read_csv(DATA_DIR / "failed_datasets.csv")
+    failures = pd.read_csv(directory / "failed_datasets.csv")
 
-    meta_features = pd.read_csv(DATA_DIR / "meta_features.csv")
+    meta_features = pd.read_csv(directory / "meta_features.csv")
 
-    with open(DATA_DIR / "run_metadata.json", encoding="utf-8") as file:
+    with open(directory / "run_metadata.json", encoding="utf-8") as file:
         metadata = json.load(file)
 
     return summary, failures, meta_features, metadata
@@ -69,20 +69,24 @@ def build_inventory(summary, failures, metadata):
     return inventory
 
 
-def main():
-    summary, failures, meta_features, metadata = load_collection_data()
+def audit_collection(directory):
+    summary, failures, meta_features, metadata = load_collection_data(directory)
 
     inventory = build_inventory(summary, failures, metadata)
 
     inventory = audit_class_distribution(inventory, meta_features)
 
-    inventory = validate_partitions(inventory, DATA_DIR)
+    inventory = validate_partitions(inventory, directory)
 
     inventory = audit_feature_types(inventory, meta_features)
 
-    inventory = assign_dataset_groups(inventory)
+    inventory = assign_dataset_groups(inventory, tabzilla=metadata.get("source") == "tabzilla")
 
-    inventory = assess_task_usability(inventory)
+    return assess_task_usability(inventory)
+
+
+def main():
+    inventory = audit_collection(DATA_DIR)
 
     print("Total suite tasks:", len(inventory))
 
