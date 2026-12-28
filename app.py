@@ -128,11 +128,13 @@ def upload_page():
     text = [n for n in inputs if not pd.api.types.is_numeric_dtype(data[n])]
     # a name or ticket column gives almost every row its own category.
     unique = [n for n in text if data[n].nunique() > 0.5 * len(data)]
-    ignored = st.multiselect("Ignore columns (IDs, names)", inputs, unique,
-                             key=f"ignored-{key}-{target}")
-    kept = [name for name in inputs if name not in ignored]
-    codes = st.multiselect("Number columns that are categories", [n for n in kept if n not in text],
-                           key=f"codes-{key}-{target}")
+    with st.expander("Advanced settings"):
+        ignored = st.multiselect("Ignore columns (IDs, names)", inputs, unique,
+                                 key=f"ignored-{key}-{target}")
+        kept = [name for name in inputs if name not in ignored]
+        codes = st.multiselect("Treat as categorical (optional)", [n for n in kept if n not in text],
+                               key=f"codes-{key}-{target}",
+                               help="Choose numeric columns that represent labels, such as country codes.")
 
     categorical = [n for n in kept if n in text or n in codes]
     # changing any choice makes the old results wrong, so hide them.

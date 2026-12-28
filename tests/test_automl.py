@@ -76,6 +76,11 @@ def test_example_runs_from_upload_page_to_error_analysis(monkeypatch):
     monkeypatch.setattr(automl, "train_models", record_training)
     app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=120).run()
     assert app.title[0].value == "Upload"
+    settings = app.expander[0]
+    assert settings.label == "Advanced settings"
+    assert [widget.label for widget in settings.multiselect] == [
+        "Ignore columns (IDs, names)", "Treat as categorical (optional)"
+    ]
     app.button[0].click().run()
     assert not app.exception and not app.error
     assert events == ["ranking displayed", "training started"]
