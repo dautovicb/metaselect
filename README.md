@@ -426,6 +426,21 @@ The original pilot and CC18 tables stay separate. See the
 [expanded import checks](tabzilla-collection.md#expanded-meta-dataset) before
 using the new table. The original CC18 reports remain separate.
 
+## Dashboard
+
+```bash
+python -m pip install -r requirements.txt
+streamlit run app.py
+```
+
+Upload a CSV and pick the column to predict. `XGBRanker` orders the five models from
+the 14 meta-features. The app then trains all five on one 80/20 split and shows a
+comparison table, charts and error analysis. Without a file it uses
+[Titanic](examples/titanic.csv) from OpenML dataset 40945, without the `boat` and `body`
+columns because they reveal who survived. The other pages read the saved reports.
+
+[App](app.py) · [Upload functions](src/automl.py) · [Tests](tests/test_automl.py)
+
 ## Train and compare five models
 
 Suppose we want to predict whether a customer will cancel. We can try five models
