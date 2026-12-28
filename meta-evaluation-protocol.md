@@ -30,6 +30,8 @@ The assignment is deterministic and independent of algorithm scores.
 The number of distinct groups must be at least equal to the requested
 number of folds.
 
+The original CC18 collection has the following assignments.
+
 | Fold | Tasks | Groups |
 |---|---:|---:|
 | 1 | 15 | 10 |
@@ -64,8 +66,13 @@ score between 0 and 1.
 
 Failed and missing scores are never replaced with zero.
 
-Duplicate results, unknown algorithms, mixed batches and
-inconsistent dataset identities are rejected.
+Duplicate results, unknown algorithms and inconsistent dataset identities
+are rejected. Custom CC18 inputs must contain a single benchmark batch.
+The expanded scope accepts the two batches validated by the
+[expanded importer](tabzilla-collection.md#expanded-meta-dataset). The CLI
+rebuilds the table in memory from both compact exports and requires an exact
+match with the saved CSV before fitting. It records both batch IDs in
+`settings.json` and removes that provenance column from the evaluation input.
 
 Exclusions are recorded in `exclusions.csv`, while `coverage.csv`
 reports complete and excluded splits per fold.
@@ -230,7 +237,7 @@ minimize regret. At prediction time, sort scores from highest to lowest,
 breaking ties in benchmark order. Scores can be negative and only have
 meaning relative to other candidates in the same query.
 
-## 8. Pilot and full benchmark results
+## 8. Pilot and full CC18 benchmark results
 
 The [pilot](reports/meta-evaluation/pilot/summary.csv) checks the evaluation
 procedure on 10 tasks across six groups with 50 successful candidate results.
@@ -305,11 +312,26 @@ above restricts even the error columns to complete comparisons.
 See the [summary](reports/meta-evaluation/full/summary.csv) and
 [per-split results](reports/meta-evaluation/full/per_split.csv).
 
+### Expanded benchmark
+
+The [expanded evaluation](reports/meta-evaluation/expanded/README.md) uses
+the same estimators, hyperparameters, features and metrics with the
+[combined family map](data/tabzilla/benchmark_inventory.csv). It generates
+a separate [fold plan](reports/meta-evaluation/expanded/folds.csv) for all
+168 tasks. See [coverage](reports/meta-evaluation/expanded/coverage.csv)
+for the complete and excluded counts by fold.
+
 ## 9. Usage and reproducibility
 
 Run the following commands from the repository root.
 
-**Full benchmark**
+**Expanded CC18 and TabZilla benchmark**
+
+```bash
+python -m src.meta_evaluation --expanded
+```
+
+**Full CC18 benchmark**
 
 ```bash
 python -m src.meta_evaluation
@@ -321,7 +343,7 @@ python -m src.meta_evaluation
 python -m src.meta_evaluation --pilot
 ```
 
-**Custom meta-dataset**
+**Custom CC18 meta-dataset**
 
 ```bash
 python -m src.meta_evaluation --table data/processed/meta_dataset_full.csv
@@ -336,8 +358,8 @@ indicating stronger recommendations.
 
 ### Output files
 
-Reports are stored in `reports/meta-evaluation/full/` and
-`reports/meta-evaluation/pilot/`.
+Reports are stored under `reports/meta-evaluation/` in separate `full/`,
+`pilot/` and `expanded/` directories.
 
 | File | Contents |
 |---|---|

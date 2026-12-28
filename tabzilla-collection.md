@@ -226,5 +226,5 @@ The output preserves the existing column schema, both batch IDs and original
 session and run IDs. Rows are sorted by task and benchmark algorithm order.
 Only successful outcomes supply training targets. A complete five-way
 comparison needs five successful runs on that task. The original single-batch
-evaluation command still targets CC18. Issue #29 covers evaluation on the
-expanded inventory with new grouped folds.
+evaluation command still targets CC18. Run `python -m src.meta_evaluation --expanded` for the
+[expanded evaluation](reports/meta-evaluation/expanded/README.md) with new grouped folds.

@@ -627,3 +627,70 @@ def test_ranker_rejects_incomplete_fold_and_inconsistent_features(example_result
     table.loc[0, FEATURE_COLUMNS[0]] = 1.0
     with pytest.raises(ValueError, match="Inconsistent meta-features"):
         evaluate_ranking(plan, table, n_folds=2)
+
+
+def test_expanded_evaluation_matches_held_out_scores(tmp_path, monkeypatch):
+    from src.meta_evaluation import __main__ as cli
+
+    monkeypatch.setattr(cli, "ROOT", tmp_path)
+    monkeypatch.setattr("sys.argv", ["meta_evaluation", "--expanded"])
+    cli.main()
+    reports = tmp_path / "reports/meta-evaluation"
+    output = reports / "expanded"
+    assert list(reports.iterdir()) == [output]
+    table = pd.read_csv(ROOT / "data/tabzilla/meta_dataset.csv")
+    settings = json.loads((output / "settings.json").read_text())
+    baseline = json.loads((ROOT / "reports/meta-evaluation/full/settings.json").read_text())
+    assert settings["methods"] == baseline["methods"]
+    assert settings["features"] == baseline["features"]
+    assert settings["benchmark_batches"] == sorted(table.batch_id.unique())
+
+    folds = pd.read_csv(output / "folds.csv")
+    assert folds.dataset_group_id.nunique() == 145
+    assert folds.groupby("dataset_group_id").fold.nunique().eq(1).all()
+    assert folds.fold.nunique() == 5
+    scores = table.pivot(index="task_id", columns="algorithm", values="macro_f1")
+    complete = scores[list(ALGORITHMS)].dropna()
+    assert len(complete) == 160
+    results = pd.read_csv(output / "per_split.csv")
+    assert set(results.method) == set(baseline["methods"])
+    assert len(results) == 800
+    assert not results.duplicated(["method", "task_id"]).any()
+    assert set(results.task_id) == set(complete.index)
+    assert results.dataset_group_id.nunique() == 137
+    for row in results.itertuples():
+        actual = complete.loc[row.task_id]
+        assert row.regret == pytest.approx(actual.max() - actual[row.recommendation])
+        assert row.top1 == int(actual.max() == actual[row.recommendation])
+
+    for fold, tasks in folds.groupby("fold"):
+        held_out = results[results.fold == fold]
+        assert set(held_out.task_id) == set(tasks.task_id) & set(complete.index)
+        train = complete[~complete.index.isin(tasks.task_id)]
+        picks = {"single_best": train.mean().idxmax(),
+                 "most_frequent": train.idxmax(axis=1).value_counts().reindex(ALGORITHMS).idxmax()}
+        for method, pick in picks.items():
+            assert held_out.loc[held_out.method == method, "recommendation"].eq(pick).all()
+
+    rankings = pd.read_csv(output / "rankings.csv")
+    predictions = pd.read_csv(output / "predictions.csv")
+    assert len(rankings) == 800 and set(rankings.task_id) == set(complete.index)
+    assert len(predictions) == 840 and predictions.macro_f1.count() == 823
+    assert predictions.predicted_macro_f1.notna().all()
+    assert len(pd.read_csv(output / "exclusions.csv")) == 17
+
+
+def test_expanded_rejects_unverified_table(tmp_path, monkeypatch):
+    from src.meta_evaluation import __main__ as cli
+
+    monkeypatch.setattr(cli, "ROOT", tmp_path)
+    data = ROOT / "data/tabzilla"
+    monkeypatch.setattr(cli, "EXPANDED", tmp_path)
+    (tmp_path / "benchmark_inventory.csv").write_bytes((data / "benchmark_inventory.csv").read_bytes())
+    original = (data / "meta_dataset.csv").read_text()
+    batches = pd.read_csv(data / "meta_dataset.csv").batch_id.unique()
+    (tmp_path / "meta_dataset.csv").write_text(original.replace(batches[0], batches[1], 1))
+    monkeypatch.setattr("sys.argv", ["meta_evaluation", "--expanded"])
+    with pytest.raises(SystemExit):
+        cli.main()
+    assert not (tmp_path / "reports").exists()

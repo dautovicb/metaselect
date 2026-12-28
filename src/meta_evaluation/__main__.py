@@ -2,6 +2,7 @@
 import argparse
 import json
 from functools import partial
+from io import StringIO
 from pathlib import Path
 import pandas as pd
 import sklearn
@@ -9,6 +10,7 @@ import xgboost
 from sklearn.base import is_classifier
 
 from ..benchmark import ALGORITHMS, ROOT
+from ..expanded_dataset import CC18, EXPANDED, build_expanded_dataset
 from ..meta_features import FEATURE_COLUMNS
 from ..meta_dataset import DATA_DIR, SPLIT, PILOT_TASKS
 from .folds import assign_folds, check_results
@@ -23,7 +25,10 @@ def main():
 
     parser = argparse.ArgumentParser(description=__doc__)
 
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--expanded", action="store_true",
+                      help="Evaluate the verified CC18 and TabZilla collection")
+    mode.add_argument(
         "--pilot",
         action="store_true",
         help="Use the ten pilot tasks"
@@ -32,17 +37,30 @@ def main():
     parser.add_argument(
         "--table",
         type=Path,
-        default=DATA_DIR / "meta_dataset.csv"
+        help="Alternative CC18 table for full or pilot evaluation"
     )
 
     args = parser.parse_args()
 
-    # Load the benchmark inventory and meta-dataset.
-    inventory = pd.read_csv(DATA_DIR / "benchmark_inventory.csv")
-    table = pd.read_csv(args.table)
+    if args.expanded and args.table:
+        parser.error("--expanded uses the verified TabZilla table and inventory")
 
-    # Keep pilot assignments separate from the full benchmark.
-    scope = "full"
+    directory = EXPANDED if args.expanded else DATA_DIR
+    inventory = pd.read_csv(directory / "benchmark_inventory.csv")
+    path = args.table or directory / "meta_dataset.csv"
+    scope = "expanded" if args.expanded else "full"
+    if args.expanded:
+        # Only the audited two-batch merge can enter this scope. Keep the
+        # single-batch guard in candidate_rows for all other input tables.
+        rebuilt = build_expanded_dataset(CC18.parent / "tabzilla")
+        snapshot = path.read_text()
+        if rebuilt.to_csv(index=False) != snapshot:
+            parser.error("Expanded meta-dataset differs from the verified benchmark batches")
+
+        table = pd.read_csv(StringIO(snapshot))
+        batches = sorted(table.pop("batch_id").unique())
+    else:
+        table = pd.read_csv(path)
 
     if args.pilot:
         scope = "pilot"
@@ -191,6 +209,8 @@ def main():
         "training": "complete splits only",
         "relevance": "macro_f1",
     }
+    if args.expanded:
+        settings["benchmark_batches"] = batches
     (output_dir / "settings.json").write_text(json.dumps(settings, indent=2) + "\n")
 
     print("\nEvaluation results:")
