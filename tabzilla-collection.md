@@ -2,7 +2,8 @@
 
 Issue [#22](https://github.com/dautovicb/metaselect/issues/22) expands the available
 classification tasks. The new collection lives in [data/tabzilla](data/tabzilla).
-All existing benchmarks, folds, predictions and scores still describe CC18.
+The [expanded benchmark](reports/tabzilla-report.md) adds the new classifier scores.
+The original recommendation folds, predictions and scores still describe CC18.
 A successful collection means we can split a dataset and extract features. Only
 a later benchmark can tell us whether all five classifiers finish.
 
@@ -178,6 +179,52 @@ python -m src.benchmark --collection data/tabzilla --output data/benchmarks/tabz
 Local smoke results stay outside the published CC18 baseline. For the full
 Colab workflow and resumption instructions, see [Train on Colab](README.md#train-on-colab).
 
-The current meta-dataset builder validates one benchmark batch against CC18.
-Combining batches requires matching configurations, split hashes and task
-identities before generating an expanded meta-dataset and new grouped folds.
+## Expanded meta-dataset
+
+Issue [#28](https://github.com/dautovicb/metaselect/issues/28) joins the two
+benchmark batches. Use the [import commands](README.md#build-the-expanded-meta-dataset)
+in the checkout containing this builder. The import reads saved results and
+never launches classifiers or changes the benchmark in Drive.
+
+| Source | Task selection | Number of outcomes |
+|---|---|---:|
+| Frozen [CC18 batch](reports/cc18) | 72 reused | 360 |
+| One TabZilla batch, possibly resumed across sessions | 96 added | 480 |
+| Combined table | 168 distinct tasks, 145 families | 840 |
+
+The verified export supplied 465 new scores. Combined with the 358 original
+scores, this gives 823 training targets. A smoke test or partial snapshot can be inspected using
+`--check-additions` but cannot create the expanded table. Missing results must
+be completed in the original batch. Recorded timeouts, memory limits, invalid
+inputs and other failures count toward coverage and retain blank targets.
+
+### Import checks
+
+- The builder checks the CC18 batch against its own saved input files. It
+  reconstructs the expected TabZilla experiment from the #27 benchmark code,
+  protocol, frozen ledger, split digests and the original benchmark package
+  versions. Use the same runner revision as the Colab run. The importer may
+  run under a different local Python version.
+- The two batch IDs and protocol hashes differ because #27 added memory
+  checks and split restoration. Candidate code, preprocessing, seeds, thread
+  counts, timeouts and resolved settings must be compatible. New multiclass
+  XGBoost configurations use each task's actual class count.
+- Each added task needs exactly one outcome per candidate. Duplicate run IDs,
+  reused or excluded tasks in the new batch and mismatched session or dataset
+  identities stop the import. The original 72 tasks keep their measurements,
+  split hashes and training features. All groups come from the expanded
+  inventory, including the original tasks that now have relatives.
+- With the full batch folder, the importer checks archived split hashes, row
+  positions, labels and prediction identities and recomputes macro F1. A
+  preparation failure can lack a split archive. If both artifact directories
+  are absent, the importer explicitly reports that it checked only the two
+  benchmark files against the frozen inputs. This supports compact exports
+  after verification in Colab. Supplying only part of the required artifacts
+  for a successful run fails validation.
+
+The output preserves the existing column schema, both batch IDs and original
+session and run IDs. Rows are sorted by task and benchmark algorithm order.
+Only successful outcomes supply training targets. A complete five-way
+comparison needs five successful runs on that task. The original single-batch
+evaluation command still targets CC18. Issue #29 covers evaluation on the
+expanded inventory with new grouped folds.

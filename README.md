@@ -401,6 +401,31 @@ together when you split the table for testing.
 The [ten-task pilot](reports/pilot-report.md) has its own table.
 Use `python -m src.meta_dataset reports/pilot --pilot` to rebuild it.
 
+### Build the expanded meta-dataset
+
+The [expanded table](data/tabzilla/meta_dataset.csv) contains 823 measured
+scores from 840 attempts. All five candidates finished on 160 tasks across
+137 families. See the [benchmark report](reports/tabzilla-report.md) for the
+failures and base classifier comparisons. Rebuild from the compact exports with
+`python -m src.meta_dataset reports/tabzilla --expanded`.
+
+To verify scores independently, extract the full Drive batch locally. Point
+`batch` at the directory containing `metadata.json` and `results.csv`. Keep
+`predictions/` and `splits/` alongside them for independent score verification.
+
+```sh
+batch="data/benchmarks/tabzilla/<batch-id>"
+python -m src.meta_dataset "$batch" --check-additions
+python -m src.meta_dataset "$batch" --expanded
+```
+
+The first command checks a snapshot without writing anything. The second
+requires all 480 new outcomes, including failures. It combines them with the
+360 CC18 outcomes in `reports/cc18` and writes `data/tabzilla/meta_dataset.csv`.
+The original pilot and CC18 tables stay separate. See the
+[expanded import checks](tabzilla-collection.md#expanded-meta-dataset) before
+using the new table. The existing recommendation reports still describe CC18.
+
 ## Train and compare five models
 
 Suppose we want to predict whether a customer will cancel. We can try five models
