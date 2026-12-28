@@ -210,8 +210,8 @@ def test_pinned_split_restoration_and_resume(collection, tmp_path, monkeypatch):
     split = tmp_path / "11.json"
     split.unlink()
     data = split_bytes(11, 4, train, test, strategy, reason)
-    ledger = tmp_path / "decisions.csv"
-    ledger.write_text("task_id,decision,split_sha256\n11,added," + metadata.digest(data) + "\n")
+    ledger = tmp_path / "splits.csv"
+    ledger.write_text("task_id,split_sha256\n11," + metadata.digest(data) + "\n")
     monkeypatch.setattr(datasets, "load_saved_task", lambda *_: (X, y))
 
     def local_worker(directory, job, timeout):
@@ -230,7 +230,7 @@ def test_pinned_split_restoration_and_resume(collection, tmp_path, monkeypatch):
     assert benchmark.run(*args) == folder
     assert read_results(folder) == saved
     split.unlink()
-    ledger.write_text("task_id,decision,split_sha256\n11,added," + "0" * 64 + "\n")
+    ledger.write_text("task_id,split_sha256\n11," + "0" * 64 + "\n")
     other = benchmark.run(*args)
     assert other != folder
     failure, = read_results(other)

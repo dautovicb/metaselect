@@ -4,4 +4,5 @@ __pycache__/
 *.pyc
 data/cache/
 data/benchmarks/
-data/tabzilla/splits/
+data/splits/
+.DS_Store

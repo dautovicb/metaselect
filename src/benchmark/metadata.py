@@ -41,19 +41,15 @@ def experiment(collection, rows, configs, timeout):
     versions["python"] = platform.python_version()
     sources = [ROOT / "src/columns.py"]
     for package in ("benchmark", "datasets", "pipelines"):
-        # Inventory reports do not affect model training or benchmark resumption.
-        sources.extend(path for path in (ROOT / "src" / package).rglob("*.py")
-                       if path.name not in {"inventory.py", "audit.py", "groups.py"})
+        sources.extend((ROOT / "src" / package).rglob("*.py"))
     hashes = {str(p.relative_to(ROOT)): digest(p.read_bytes()) for p in sources}
-    files = ["dataset_summary.csv", "run_metadata.json"]
+    files = ["dataset_summary.csv"]
     inputs = {}
     # Hash all pinned splits even when a fresh checkout has no local JSON files.
-    # Expanding the smoke selection must not change the batch identity.
-    if (collection / "decisions.csv").exists():
-        files.append("decisions.csv")
-        with (collection / "decisions.csv").open(encoding="utf-8") as stream:
-            ledger = {r["task_id"]: r["split_sha256"] for r in csv.DictReader(stream)
-                      if r["decision"] in {"added", "reused"}}
+    if (collection / "splits.csv").exists():
+        files.append("splits.csv")
+        with (collection / "splits.csv").open(encoding="utf-8") as stream:
+            ledger = {r["task_id"]: r["split_sha256"] for r in csv.DictReader(stream)}
         if ledger.keys() != {r["task_id"] for r in rows}:
             raise ValueError("Collection and split ledger disagree")
         for row in rows:

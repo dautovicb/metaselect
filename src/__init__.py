@@ -1,1 +1,1 @@
-"""Phase 1: OpenML collection and training-partition meta-features."""
+"""Recommend classification algorithms from dataset characteristics."""

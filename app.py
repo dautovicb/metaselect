@@ -6,9 +6,9 @@ import streamlit as st
 
 from src import automl
 from src.benchmark import ALGORITHMS, ROOT
-from src.expanded_dataset import EXPANDED
+from src.meta_dataset import DATA_DIR
 
-REPORTS = ROOT / "reports/meta-evaluation"
+REPORTS = ROOT / "results/baseline"
 EXAMPLE = ROOT / "examples/titanic.csv"
 TIMEOUT = 60
 BLUE, GRAY = "#338ced", "#9c9c9c"
@@ -139,7 +139,7 @@ def upload_page():
     categorical = [n for n in kept if n in text or n in codes]
     # changing any choice makes the old results wrong, so hide them.
     choice = (key, target, ignored, categorical)
-    table = read(EXPANDED / "meta_dataset.csv")
+    table = read(DATA_DIR / "meta_dataset.csv")
     if st.button("Rank and compare", type="primary"):
         try:
             X, y, train, test, features = automl.prepare(data, target, categorical, ignored)
@@ -179,14 +179,11 @@ def gain(per_split, method, baseline):
 
 def recommender_page():
     st.title("Recommenders")
-    left, right = st.columns(2)
-    scope = left.selectbox("Collection", ["expanded", "full", "pilot"],
-                           format_func={"expanded": "CC18 + TabZilla", "full": "CC18", "pilot": "Pilot"}.get)
-    metric = right.selectbox("Metric", list(METRICS), format_func=METRICS.get)
-    summary = read(REPORTS / scope / "summary.csv")
+    metric = st.selectbox("Metric", list(METRICS), format_func=METRICS.get)
+    summary = read(REPORTS / "summary.csv")
     summary = summary[summary["weighting"] == "group_macro"].sort_values(metric, ascending=metric == "regret")
     bars(summary, metric, "method", METRICS[metric])
-    mean, low, high = gain(read(REPORTS / scope / "per_split.csv"), "xgb_ranker", "most_frequent")
+    mean, low, high = gain(read(REPORTS / "per_split.csv"), "xgb_ranker", "most_frequent")
     st.write(f"Regret saved by xgb_ranker over most_frequent: {mean:+.4f} "
              f"(95% interval {low:+.4f} to {high:+.4f})")
 
@@ -209,14 +206,14 @@ def filtered(table):
 
 def dataset_page():
     st.title("Datasets")
-    table = filtered(read(EXPANDED / "meta_dataset.csv"))
+    table = filtered(read(DATA_DIR / "meta_dataset.csv"))
     if table.empty:
         st.info("No datasets match these filters.")
         return
     tasks = table.drop_duplicates("task_id").set_index("task_id")
     task = st.selectbox("Dataset", list(tasks.index),
                         format_func=lambda i: f"{tasks.loc[i, 'dataset_name']} (task {i})")
-    per_split = read(REPORTS / "expanded/per_split.csv")
+    per_split = read(REPORTS / "per_split.csv")
     left, right = st.columns(2)
     with left:
         rows = table[table["task_id"] == task].sort_values("macro_f1", ascending=False)
@@ -240,7 +237,7 @@ def dataset_page():
 
 def algorithm_page():
     st.title("Algorithms")
-    table = filtered(read(EXPANDED / "meta_dataset.csv"))
+    table = filtered(read(DATA_DIR / "meta_dataset.csv"))
     scores = table.pivot(index="task_id", columns="algorithm", values="macro_f1").dropna()
     if scores.empty:
         st.info("No complete datasets match these filters.")

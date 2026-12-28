@@ -1,6 +1,7 @@
 """Match each model's score with the dataset it trained on."""
 
 import argparse
+from io import BytesIO
 import json
 import math
 from pathlib import Path
@@ -9,22 +10,20 @@ import pandas as pd
 
 from .benchmark import ALGORITHMS, ROOT
 from .benchmark.metadata import configuration_name, digest
-from .benchmark.results import IDENTITY, write_atomic
+from .benchmark.results import IDENTITY
 from .meta_features import FEATURE_COLUMNS
 
-DATA_DIR = ROOT / "data/processed"
-# a larger collection should still give us the same ten pilot tasks.
-PILOT_TASKS = [3, 6, 11, 12, 14, 15, 16, 18, 22, 23]
+DATA_DIR = ROOT / "data"
 SPLIT = ["task_id", "split_id"]
-# only use facts we know before training. the time and score come later.
-INPUT_COLUMNS = FEATURE_COLUMNS + ["algorithm"]
 TARGET_COLUMN = "macro_f1"
 
 
-def training_data(table):
-    # a timeout tells us how long we waited. using zero would invent a score.
-    successful = table[table.status == "ok"]
-    return successful[INPUT_COLUMNS], successful[TARGET_COLUMN]
+def load_published_table(directory):
+    """Only the verified benchmark table can combine several batches."""
+    snapshot = (directory / "meta_dataset.csv").read_bytes()
+    if digest(snapshot) != (directory / "meta_dataset.sha256").read_text().strip():
+        raise ValueError("The published meta-dataset has changed")
+    return pd.read_csv(BytesIO(snapshot))
 
 
 def check_time(seconds):
@@ -78,35 +77,23 @@ def validate_meta_dataset(table, metadata, tasks):
         raise ValueError("Missing or duplicate run ID")
 
     hashes = metadata["experiment"]["collection_sha256"]
-    files = {"dataset_summary.csv", "run_metadata.json"}
-    for row in table.to_dict("records"):
-        # a resumed run can have a new session, but it must use the same settings.
-        check_run(row, metadata)
-
-        # if the runner could not read the split, it could only record a split error.
-        split = row["split_file"]
-        if hashes[split] is not None:
-            files.add(split)
-        elif row["status"] != "invalid_input" or row["stage"] != "split":
-            raise ValueError(f"Batch used a different collection file: {split}")
-
-    # a file with the same name can put different rows in the test set.
-    for name in files:
+    for name in ("dataset_summary.csv", "splits.csv"):
         if digest((DATA_DIR / name).read_bytes()) != hashes[name]:
             raise ValueError(f"Batch used a different collection file: {name}")
 
+    splits = pd.read_csv(DATA_DIR / "splits.csv").set_index("task_id").split_sha256
+    for row in table.to_dict("records"):
+        check_run(row, metadata)
+        if hashes[row["split_file"]] != splits[row["task_id"]]:
+            raise ValueError(f"Unexpected split for task {row['task_id']}")
 
-def build_meta_dataset(batch, *, pilot=False):
+
+def build_meta_dataset(batch):
     metadata = json.loads((batch / "metadata.json").read_text())
     results = pd.read_csv(batch / "results.csv", dtype={"model_seed": "Int64"})
-    if pilot:
-        tasks = PILOT_TASKS
-        results = results[results.task_id.isin(tasks)]
-    else:
-        collection = json.loads((DATA_DIR / "run_metadata.json").read_text())
-        tasks = collection["suite_task_ids"]
-        if not results.task_id.isin(tasks).all():
-            raise ValueError("Unexpected task outside the suite")
+    tasks = pd.read_csv(DATA_DIR / "dataset_summary.csv").task_id
+    if not results.task_id.isin(tasks).all():
+        raise ValueError("Unexpected task outside the collection")
 
     table = attach_features(results, DATA_DIR)
     validate_meta_dataset(table, metadata, tasks)
@@ -171,35 +158,9 @@ def summarize_results(table):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("batch", type=Path, help="folder with results.csv and metadata.json")
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--expanded", action="store_true", help="combine a full additions batch with CC18")
-    mode.add_argument("--check-additions", action="store_true", help="validate available additions without writing")
-    mode.add_argument("--pilot", action="store_true", help="only the original ten tasks")
-    parser.add_argument("--output", type=Path)
     args = parser.parse_args()
-
-    if args.expanded or args.check_additions:
-        from .expanded_dataset import EXPANDED, build_expanded_dataset
-
-        if args.check_additions and args.output:
-            parser.error("--check-additions never writes an output")
-        output = args.output or EXPANDED / "meta_dataset.csv"
-        if output.resolve() in {DATA_DIR / "meta_dataset.csv", ROOT / "reports/pilot/meta_dataset.csv"}:
-            parser.error("Choose an output separate from the original tables")
-        try:
-            table = build_expanded_dataset(args.batch, check_only=args.check_additions)
-        except (KeyError, OSError, TypeError, ValueError) as exc:
-            parser.error(str(exc))
-        if args.check_additions:
-            return
-        write_atomic(output, table.to_csv(index=False))
-        summarize_results(table)
-        return
-
-    table = build_meta_dataset(args.batch, pilot=args.pilot)
-    # rebuilding the pilot should never overwrite the full table.
-    folder = ROOT / "reports/pilot" if args.pilot else DATA_DIR
-    table.to_csv(args.output or folder / "meta_dataset.csv", index=False)
+    table = build_meta_dataset(args.batch)
+    table.to_csv(args.batch / "meta_dataset.csv", index=False)
     summarize_results(table)
 
 

@@ -1,4 +1,4 @@
-"""Training-only feature/target associations for the expanded benchmark."""
+"""Training-only feature/target associations for the benchmark."""
 import csv
 import json
 
@@ -77,11 +77,12 @@ def extract_supervised_features(X_train, y_train, *, categorical_columns=None):
     return dict(zip(MI_COLUMNS + FISHER_COLUMNS, values, strict=True))
 
 
-def benchmark_features(directory, cache, hashes):
+def benchmark_features(directory, cache):
     from .benchmark.metadata import digest
     from .datasets import load_saved_task, partitions, split_dataset
     from .datasets.splits import split_bytes
 
+    hashes = pd.read_csv(directory / "splits.csv").set_index("task_id").split_sha256
     with (directory / "dataset_summary.csv").open() as stream:
         for row in csv.DictReader(stream):
             print(f"Extracting task {row['task_id']} ({row['dataset_name']})", flush=True)
@@ -90,7 +91,7 @@ def benchmark_features(directory, cache, hashes):
             data = path.read_bytes() if path.exists() else split_bytes(
                 row["task_id"], row["dataset_id"], *split_dataset(X, y)
             )
-            if digest(data) != hashes[row["split_file"]]:
+            if digest(data) != hashes[int(row["task_id"])]:
                 raise ValueError(f"Split checksum mismatch for {path}")
             train, _ = partitions(row, json.loads(data))
             features = extract_supervised_features(

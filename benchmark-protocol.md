@@ -2,7 +2,7 @@
 
 ## 1. Purpose and experimental setup
 
-We compare five classifiers on the same tasks to learn which algorithms work well on which datasets. For each task in `dataset_summary.csv`, train each candidate once using the existing saved 80/20 train/test split and the fixed settings below. Use the saved row positions even when the collector used its shuffle fallback. There is no hyperparameter tuning or cross-validation at this stage.
+We compare five classifiers on the same tasks to learn which algorithms work well on which datasets. For each task in `dataset_summary.csv`, train each candidate once using the existing saved 80/20 train/test split and the fixed settings below. Reconstruct missing splits with seed 42 and verify their checksums against `data/splits.csv`. There is no hyperparameter tuning or cross-validation at this stage.
 
 ## 2. Preprocessing
 
@@ -82,4 +82,4 @@ Keep two readable files per batch in a persistent directory:
 - **results.csv** — One row per task, split and candidate. Record OpenML task ID, dataset ID and version, split ID and split file, algorithm, configuration name, session ID, split and model seeds (model seed empty for KNN), macro-F1, training seconds, prediction seconds, total elapsed seconds, status, warnings and failure details. Include ordered training labels, test counts and absent test classes as JSON lists.
 - **metadata.json** — Identify the source collection and protocol revision. Save the resolved estimator settings, including library defaults and class-dependent XGBoost settings, under the configuration names used in the CSV. Record preprocessing, matrix format, seeds, thread count and timeout. For each session, record CPU model, available RAM, OS, Python and actual package versions, including scikit-learn, XGBoost, NumPy, pandas, SciPy and OpenML.
 
-Keep the collection summary, split files and collection failure log with their original collection. Join scores to meta-features by task ID and split ID within that collection. Start a new batch if the protocol, software versions or configurations change.
+Keep the split files with the batch. Join scores to meta-features by task ID and split ID within that collection. Start a new batch if the protocol, software versions or configurations change.

@@ -59,8 +59,10 @@ def test_benchmark_uses_only_verified_training_positions(tmp_path, monkeypatch):
     pd.DataFrame([row]).to_csv(tmp_path / "dataset_summary.csv", index=False)
     raw = split_bytes(1, 2, np.arange(4), np.array([4]), "stratified_shuffle", "")
     (tmp_path / "split.json").write_bytes(raw)
-    result, = benchmark_features(tmp_path, tmp_path, {"split.json": digest(raw)})
+    (tmp_path / "splits.csv").write_text(f"task_id,split_sha256\n1,{digest(raw)}\n")
+    result, = benchmark_features(tmp_path, tmp_path)
     assert result["max_mutual_information"] == 1
     assert result["max_fisher_score"] == 1
+    (tmp_path / "split.json").write_bytes(b"changed")
     with pytest.raises(ValueError, match="checksum"):
-        list(benchmark_features(tmp_path, tmp_path, {"split.json": "wrong"}))
+        list(benchmark_features(tmp_path, tmp_path))

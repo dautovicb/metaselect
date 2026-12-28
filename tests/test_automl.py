@@ -6,15 +6,15 @@ from streamlit.testing.v1 import AppTest
 
 from src import automl
 from src.benchmark import ALGORITHMS, ROOT
-from src.expanded_dataset import EXPANDED
+from src.meta_dataset import DATA_DIR
 from src.meta_features import FEATURE_COLUMNS
 
-REPORT = ROOT / "reports/meta-evaluation/expanded"
+REPORT = ROOT / "results/baseline"
 
 
 @pytest.fixture(scope="module")
 def table():
-    return pd.read_csv(EXPANDED / "meta_dataset.csv")
+    return pd.read_csv(DATA_DIR / "meta_dataset.csv")
 
 
 def test_ranking_matches_the_published_held_out_scores(table):
