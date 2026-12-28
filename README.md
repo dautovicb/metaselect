@@ -48,6 +48,10 @@ See the [experiment report](results/supervised/README.md) for the method and unc
 
 ## Run the base classifiers again
 
+For Google Colab, open the [training notebook](notebooks/benchmark.ipynb) and select a CPU runtime. Start with task 3, then set `tasks = None` to run all 168 tasks. Keep the printed commit ID to resume after a reset. Google Drive stores the cache, checkpoints and evaluation ZIP under `metaselect-openml/` and `metaselect-results/benchmarks/`.
+
+### Local training
+
 This optional step downloads datasets from OpenML and can take a long time. Try one task before running the full [benchmark](benchmark-protocol.md).
 
 ```sh
@@ -63,4 +67,5 @@ After all 840 attempts, replace BATCH_ID below with the directory name printed b
 batch="data/benchmarks/BATCH_ID"
 python -m src.meta_dataset "$batch"
 python -m src.meta_evaluation --table "$batch/meta_dataset.csv"
+python -m src.meta_evaluation.supervised --table "$batch/meta_dataset.csv" --extract
 ```
