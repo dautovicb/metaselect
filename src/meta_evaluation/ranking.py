@@ -14,7 +14,7 @@ from .folds import KEYS, check_results
 RANKER_PARAMETERS = {**TREE_PARAMETERS, "objective": "rank:pairwise"}
 
 
-def evaluate_ranking(plan, table, *, n_folds=5, feature_columns=FEATURE_COLUMNS):
+def evaluate_ranking(plan, table, *, n_folds=5, feature_columns=FEATURE_COLUMNS, on_fold=None):
     """Return held-out relative scores and metrics for complete queries."""
     validate_plan(plan, n_folds)
     rows, _ = check_results(plan, table)
@@ -28,5 +28,5 @@ def evaluate_ranking(plan, table, *, n_folds=5, feature_columns=FEATURE_COLUMNS)
     predictions = rows[KEYS + ["fold", "algorithm", "macro_f1"] + feature_columns].copy()
     return evaluate_candidates(
         predictions, partial(XGBRanker, **RANKER_PARAMETERS), n_folds=n_folds,
-        feature_columns=feature_columns, ranking=True
+        feature_columns=feature_columns, on_fold=on_fold, ranking=True
     )

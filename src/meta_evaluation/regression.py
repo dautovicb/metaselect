@@ -15,7 +15,7 @@ from .folds import KEYS, candidate_rows
 PARAMETERS = {**TREE_PARAMETERS, "objective": "reg:squarederror"}
 
 
-def evaluate_regression(plan, table, *, n_folds=5, feature_columns=FEATURE_COLUMNS):
+def evaluate_regression(plan, table, *, n_folds=5, feature_columns=FEATURE_COLUMNS, on_fold=None):
     """Return held-out candidate predictions and complete-split metrics."""
     validate_plan(plan, n_folds)
     rows, _ = candidate_rows(plan, table)
@@ -32,7 +32,7 @@ def evaluate_regression(plan, table, *, n_folds=5, feature_columns=FEATURE_COLUM
     )
     return evaluate_candidates(
         predictions, partial(XGBRegressor, **PARAMETERS), n_folds=n_folds,
-        feature_columns=feature_columns, ranking=False
+        feature_columns=feature_columns, on_fold=on_fold, ranking=False
     )
 
 

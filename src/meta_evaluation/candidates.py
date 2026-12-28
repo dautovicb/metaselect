@@ -21,7 +21,7 @@ TREE_PARAMETERS = {
 }
 
 
-def evaluate_candidates(predictions, model_factory, *, n_folds, ranking, feature_columns=FEATURE_COLUMNS):
+def evaluate_candidates(predictions, model_factory, *, n_folds, ranking, feature_columns=FEATURE_COLUMNS, on_fold=None):
     """Fit a fresh model per fold on candidates in benchmark order."""
     output = "ranking_score" if ranking else "predicted_macro_f1"
     x = predictions[feature_columns].replace([np.inf, -np.inf], np.nan)
@@ -44,9 +44,10 @@ def evaluate_candidates(predictions, model_factory, *, n_folds, ranking, feature
             model.fit(inputs, y.loc[train], group=groups.to_numpy())
         else:
             model.fit(inputs, y.loc[train])
-        predictions.loc[test, output] = model.predict(
-            np.column_stack((x_test, identity.loc[test]))
-        )
+        inputs_test = np.column_stack((x_test, identity.loc[test]))
+        predictions.loc[test, output] = model.predict(inputs_test)
+        if on_fold is not None:
+            on_fold(model, inputs_test, predictions.loc[test])
 
     predictions = predictions.drop(columns=feature_columns)
     results = []

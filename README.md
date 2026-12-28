@@ -46,6 +46,14 @@ XGBRegressor with mutual information achieved the lowest family-weighted regret 
 
 See the [experiment report](results/supervised/README.md) for the method and uncertainty estimates. To recalculate the six features from OpenML and update the comparison, run `python -m src.meta_evaluation.supervised --extract`.
 
+## Feature importance and ablation
+
+Run `python -m src.meta_evaluation.ablation` to see which features the recommenders rely on. The experiment shuffles each feature on held-out tasks, then retrains without it. It repeats both checks for related features together. See the [findings and confidence intervals](results/ablation/README.md) or [all comparisons](results/ablation/summary.csv).
+
+## Pairwise voting and classifier portfolios
+
+Run `python -m src.meta_evaluation.pairwise` to compare ten pairwise classifiers with and without weighting by the difference in macro-F1. The same command checks all 31 nonempty subsets of the five classifiers. See the [results](results/pairwise/README.md) for winner recall, the effect of removing each algorithm and the potential of a two-model shortlist.
+
 ## Run the base classifiers again
 
 For Google Colab, open the [training notebook](notebooks/benchmark.ipynb) and select a CPU runtime. Start with task 3, then set `tasks = None` to run all 168 tasks. Keep the printed commit ID to resume after a reset. Google Drive stores the cache, checkpoints and evaluation ZIP under `metaselect-openml/` and `metaselect-results/benchmarks/`.
