@@ -21,10 +21,10 @@ TREE_PARAMETERS = {
 }
 
 
-def evaluate_candidates(predictions, model_factory, *, n_folds, ranking):
+def evaluate_candidates(predictions, model_factory, *, n_folds, ranking, feature_columns=FEATURE_COLUMNS):
     """Fit a fresh model per fold on candidates in benchmark order."""
     output = "ranking_score" if ranking else "predicted_macro_f1"
-    x = predictions[FEATURE_COLUMNS].replace([np.inf, -np.inf], np.nan)
+    x = predictions[feature_columns].replace([np.inf, -np.inf], np.nan)
     # Fixed vocabulary, including candidates with no successful training runs.
     identity = pd.get_dummies(predictions["algorithm"], dtype=float)[list(ALGORITHMS)]
     y = predictions["macro_f1"]
@@ -48,7 +48,7 @@ def evaluate_candidates(predictions, model_factory, *, n_folds, ranking):
             np.column_stack((x_test, identity.loc[test]))
         )
 
-    predictions = predictions.drop(columns=FEATURE_COLUMNS)
+    predictions = predictions.drop(columns=feature_columns)
     results = []
     # candidate_rows expands each split in benchmark order.
     for _, split in predictions.groupby(SPLIT, sort=False):

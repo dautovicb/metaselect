@@ -15,13 +15,13 @@ from .folds import KEYS, candidate_rows
 PARAMETERS = {**TREE_PARAMETERS, "objective": "reg:squarederror"}
 
 
-def evaluate_regression(plan, table, *, n_folds=5):
+def evaluate_regression(plan, table, *, n_folds=5, feature_columns=FEATURE_COLUMNS):
     """Return held-out candidate predictions and complete-split metrics."""
     validate_plan(plan, n_folds)
     rows, _ = candidate_rows(plan, table)
 
     # A missing result still needs the same features as its four siblings.
-    features = table[SPLIT + FEATURE_COLUMNS].drop_duplicates()
+    features = table[SPLIT + feature_columns].drop_duplicates()
     if features.duplicated(SPLIT).any():
         raise ValueError("Inconsistent meta-features for the same split")
     if len(features) != len(plan):
@@ -31,7 +31,8 @@ def evaluate_regression(plan, table, *, n_folds=5):
         features, on=SPLIT, validate="many_to_one"
     )
     return evaluate_candidates(
-        predictions, partial(XGBRegressor, **PARAMETERS), n_folds=n_folds, ranking=False
+        predictions, partial(XGBRegressor, **PARAMETERS), n_folds=n_folds,
+        feature_columns=feature_columns, ranking=False
     )
 
 
