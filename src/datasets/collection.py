@@ -9,7 +9,7 @@ import platform
 import openml
 import pandas as pd
 
-from .splits import SPLIT_SEED, TEST_SIZE, split_dataset
+from .splits import SPLIT_SEED, TEST_SIZE, split_bytes, split_dataset
 from .loader import classification_task, configure_cache, load_dataset
 from ..meta_features import (
     CORRELATION_MAX_FEATURES, CORRELATION_SEED, FEATURE_COLUMNS,
@@ -99,12 +99,9 @@ def collect_datasets(limit: int = 10, output_dir: Path | None = None,
             stage = "save_split"
             split_path = output_dir / split_file
             split_path.parent.mkdir(parents=True, exist_ok=True)
-            split_path.write_text(json.dumps({
-                "task_id": task_id, "split_id": split_id, "dataset_id": int(task.dataset_id),
-                "split_seed": SPLIT_SEED, "test_size": TEST_SIZE,
-                "strategy": strategy, "fallback_reason": reason,
-                "train_positions": train.tolist(), "test_positions": test.tolist(),
-            }, indent=2) + "\n", encoding="utf-8")
+            split_path.write_bytes(split_bytes(
+                task_id, task.dataset_id, train, test, strategy, reason
+            ))
             rows.append({**metadata, **features})
             LOGGER.info("%s | task=%s | samples=%s | features=%s | classes=%s | %s",
                         dataset.name, task_id, len(X), X.shape[1], y.nunique(), strategy)
