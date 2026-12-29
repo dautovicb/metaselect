@@ -13,7 +13,15 @@ python -m pip install -r requirements.txt
 python -m streamlit run app.py
 ```
 
-Start with the included [Titanic example](examples/titanic.csv) or upload a CSV and choose the column to predict. The dashboard ranks the classifiers, then trains all five on the same split so you can check the recommendation. The other pages let you explore individual datasets, algorithms and recommendation methods.
+Start with the included [Titanic example](examples/titanic.csv) or upload a CSV and choose the column to predict. **Estimate only** ranks the classifiers and estimates their training times without fitting them on your data. **Rank and compare** also trains all five on the same split so you can check the recommendation and compare estimated and measured times.
+
+### Compare training times
+
+Choose one classifier or all five in sequence as the reference. A model taking 3 seconds against a 10-second reference uses **70% less training time**. Changing the reference reuses the current results. If any fit fails, the measured comparison against all five is unavailable. You can still compare successful fits against each other.
+
+A separate XGBRegressor predicts fit time, including preprocessing. The quality ranking remains independent of timing. Estimates reflect benchmark hardware and exclude prediction, worker startup and the cost of making the recommendation. Local measurements can differ substantially.
+
+Run `python -m src.meta_evaluation.training_time` to reproduce the [training time evaluation](results/training_time/README.md) offline.
 
 ## How it works
 

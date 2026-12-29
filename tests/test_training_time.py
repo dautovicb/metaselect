@@ -1,0 +1,107 @@
+import numpy as np
+import pandas as pd
+import pytest
+from streamlit.testing.v1 import AppTest
+
+from src import automl
+from src.benchmark import ALGORITHMS, ROOT
+from src.meta_dataset import DATA_DIR
+from src.meta_evaluation import training_time
+from src.meta_evaluation.folds import GROUP
+
+
+def test_relative_fit_time_respects_reference_and_missing_measurements():
+    times = pd.Series([1., 2., 3., 4., 10.], index=ALGORITHMS)
+    total, saved = training_time.time_savings(times)
+    assert total == 20
+    assert saved["xgboost"] == 50
+    baseline, saved = training_time.time_savings(times, "random_forest")
+    assert baseline == 4
+    assert saved["knn"] == 50
+    assert saved["random_forest"] == 0
+    assert saved["xgboost"] == -150
+
+    for invalid in (0, np.nan, np.inf, -1):
+        times["knn"] = invalid
+        assert training_time.time_savings(times)[1].isna().all()
+        assert training_time.time_savings(times, "knn")[1].isna().all()
+        _, saved = training_time.time_savings(times, "xgboost")
+        assert np.isnan(saved["knn"]) and saved["random_forest"] == 60
+
+
+def test_time_predictions_ignore_failed_runs_and_candidate_outcomes():
+    table = pd.read_csv(DATA_DIR / "meta_dataset.csv")
+    candidates = table.iloc[:5].copy()
+    expected = training_time.predict_seconds(table, candidates)
+    table.loc[table.status != "ok", "fit_seconds"] = 1e8
+    candidates[["fit_seconds", "macro_f1", "elapsed_seconds"]] = 1e9
+    actual = training_time.predict_seconds(table, candidates.iloc[::-1])
+    np.testing.assert_array_equal(actual, expected[::-1])
+    assert np.isfinite(actual).all() and (actual > 0).all()
+    with pytest.raises(ValueError, match="positive training times"):
+        training_time.predict_seconds(table.assign(fit_seconds=0), candidates)
+
+
+def test_evaluation_holds_out_whole_families_and_reproduces_report(monkeypatch):
+    plan = pd.read_csv(ROOT / "results/baseline/folds.csv")
+    table = pd.read_csv(DATA_DIR / "meta_dataset.csv").drop(columns="batch_id")
+    predict = training_time.predict_seconds
+    folds = []
+
+    def check(train, candidates):
+        assert set(train[GROUP]).isdisjoint(candidates[GROUP])
+        folds.append(candidates.fold.unique().item())
+        return predict(train, candidates)
+
+    monkeypatch.setattr(training_time, "predict_seconds", check)
+    results, summary = training_time.evaluate(plan, table)
+    assert folds == [1, 2, 3, 4, 5]
+    assert len(results) == 823
+    assert summary.complete_tasks.eq(160).all()
+    pd.testing.assert_frame_equal(summary, pd.read_csv(ROOT / "results/training_time/summary.csv"),
+                                  rtol=1e-5)
+
+
+def test_estimate_only_and_reference_change_do_not_train_classifiers(monkeypatch):
+    def unexpected(*args):
+        pytest.fail("estimate only must not run the classifiers")
+
+    monkeypatch.setattr(automl, "train_models", unexpected)
+    app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30).run()
+    app.button[1].click().run()
+    assert not app.exception
+    ranking = app.dataframe[-1].value
+    assert ranking.estimated_fit_seconds.gt(0).all()
+    assert ranking["Training time vs reference"].str.endswith("less").all()
+    app.selectbox[1].select("xgboost").run()
+    assert not app.exception
+    updated = app.dataframe[-1].value
+    pd.testing.assert_frame_equal(ranking.iloc[:, :3], updated.iloc[:, :3])
+    assert updated.set_index("algorithm").loc["xgboost", "Training time vs reference"] == "About the same"
+
+
+def test_incomplete_run_can_still_compare_successful_fits(monkeypatch):
+    calls = []
+
+    def train(*args):
+        calls.append(True)
+        for name, seconds in zip(ALGORITHMS, [1, 2, 3, 4, None], strict=True):
+            if seconds is None:
+                yield name, dict(status="timeout", stage="fit", error="timeout")
+            else:
+                yield name, dict(status="ok", fit_seconds=seconds, prediction_seconds=0.1,
+                                 macro_f1=1., training_labels=["0", "1"],
+                                 predictions=dict(y_true=["0", "1"], y_pred=["0", "1"],
+                                                  test_positions=args[3][:2]))
+
+    monkeypatch.setattr(automl, "train_models", train)
+    app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30).run()
+    app.button[0].click().run()
+    assert not app.exception
+    assert any("Measured comparison unavailable" in item.value for item in app.caption)
+    app.selectbox[1].select("random_forest").run()
+    assert not app.exception and len(calls) == 1
+    measured = next(t.value for t in app.dataframe if "fit_seconds" in t.value)
+    comparison = measured.set_index("algorithm")["Training time vs reference"]
+    assert comparison["knn"] == "50.0% less"
+    assert comparison["xgboost"] == "Unavailable"
