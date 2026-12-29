@@ -1,0 +1,2430 @@
+[
+  {
+    "task_id": 3,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 1.1736875001806766,
+    "model_seconds": {
+      "landmark_decision_stump": 0.17771279998123646,
+      "landmark_shallow_tree": 0.16969390003941953,
+      "landmark_1nn": 0.21022200002335012,
+      "landmark_naive_bayes": 0.15285829990170896,
+      "landmark_lda": 0.3674596999771893
+    },
+    "failures": {},
+    "task_seconds": 4.049393899971619
+  },
+  {
+    "task_id": 39,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.12129359995014966,
+    "model_seconds": {
+      "landmark_decision_stump": 0.02548650000244379,
+      "landmark_shallow_tree": 0.02046939986757934,
+      "landmark_1nn": 0.029966900125145912,
+      "landmark_naive_bayes": 0.01926980004645884,
+      "landmark_lda": 0.025292699923738837
+    },
+    "failures": {},
+    "task_seconds": 2.340040200157091
+  },
+  {
+    "task_id": 43,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.2591693999711424,
+    "model_seconds": {
+      "landmark_decision_stump": 0.03161869989708066,
+      "landmark_shallow_tree": 0.03612300008535385,
+      "landmark_1nn": 0.06366839981637895,
+      "landmark_naive_bayes": 0.028025700012221932,
+      "landmark_lda": 0.0980521000456065
+    },
+    "failures": {},
+    "task_seconds": 2.7384532000869513
+  },
+  {
+    "task_id": 59,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.08492480008862913,
+    "model_seconds": {
+      "landmark_decision_stump": 0.01684150006622076,
+      "landmark_shallow_tree": 0.015570600051432848,
+      "landmark_1nn": 0.01869299984537065,
+      "landmark_naive_bayes": 0.01599209988489747,
+      "landmark_lda": 0.017237900057807565
+    },
+    "failures": {},
+    "task_seconds": 2.018693800084293
+  },
+  {
+    "task_id": 9910,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 2.336161899846047,
+    "model_seconds": {
+      "landmark_decision_stump": 0.5274745000060648,
+      "landmark_shallow_tree": 0.5913583000656217,
+      "landmark_1nn": 0.6397313000634313,
+      "landmark_naive_bayes": 0.569069400196895,
+      "landmark_lda": 1.3600103557109833e-05
+    },
+    "failures": {
+      "landmark_lda": "Fold 1: MemoryError: estimated 317,527,608 bytes for 1,776 encoded columns exceeds the 268,435,456-byte budget"
+    },
+    "task_seconds": 7.025192799977958
+  },
+  {
+    "task_id": 4,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.213874600129202,
+    "model_seconds": {
+      "landmark_decision_stump": 0.03558650007471442,
+      "landmark_shallow_tree": 0.034612900111824274,
+      "landmark_1nn": 0.06410719989798963,
+      "landmark_naive_bayes": 0.033179699908941984,
+      "landmark_lda": 0.03487590001896024
+    },
+    "failures": {},
+    "task_seconds": 2.605556400027126
+  },
+  {
+    "task_id": 5,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.00011319993063807487,
+    "model_seconds": {
+      "landmark_decision_stump": 0.0,
+      "landmark_shallow_tree": 0.0,
+      "landmark_1nn": 0.0,
+      "landmark_naive_bayes": 0.0,
+      "landmark_lda": 0.0
+    },
+    "failures": {
+      "landmark_decision_stump": "Three-fold landmarking requires at least 3 rows per class; the smallest class has 2",
+      "landmark_shallow_tree": "Three-fold landmarking requires at least 3 rows per class; the smallest class has 2",
+      "landmark_1nn": "Three-fold landmarking requires at least 3 rows per class; the smallest class has 2",
+      "landmark_naive_bayes": "Three-fold landmarking requires at least 3 rows per class; the smallest class has 2",
+      "landmark_lda": "Three-fold landmarking requires at least 3 rows per class; the smallest class has 2"
+    },
+    "task_seconds": 2.805942500010133
+  },
+  {
+    "task_id": 6,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.13290500012226403,
+    "model_seconds": {
+      "landmark_decision_stump": 0.01951869996264577,
+      "landmark_shallow_tree": 0.021103900158777833,
+      "landmark_1nn": 0.049581400118768215,
+      "landmark_naive_bayes": 0.020450300071388483,
+      "landmark_lda": 0.020438600098714232
+    },
+    "failures": {},
+    "task_seconds": 2.4189361999742687
+  },
+  {
+    "task_id": 9,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.00010689999908208847,
+    "model_seconds": {
+      "landmark_decision_stump": 0.0,
+      "landmark_shallow_tree": 0.0,
+      "landmark_1nn": 0.0,
+      "landmark_naive_bayes": 0.0,
+      "landmark_lda": 0.0
+    },
+    "failures": {
+      "landmark_decision_stump": "Three-fold landmarking requires at least 3 rows per class; the smallest class has 2",
+      "landmark_shallow_tree": "Three-fold landmarking requires at least 3 rows per class; the smallest class has 2",
+      "landmark_1nn": "Three-fold landmarking requires at least 3 rows per class; the smallest class has 2",
+      "landmark_naive_bayes": "Three-fold landmarking requires at least 3 rows per class; the smallest class has 2",
+      "landmark_lda": "Three-fold landmarking requires at least 3 rows per class; the smallest class has 2"
+    },
+    "task_seconds": 2.2352129998616874
+  },
+  {
+    "task_id": 10,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 9.660003706812859e-05,
+    "model_seconds": {
+      "landmark_decision_stump": 0.0,
+      "landmark_shallow_tree": 0.0,
+      "landmark_1nn": 0.0,
+      "landmark_naive_bayes": 0.0,
+      "landmark_lda": 0.0
+    },
+    "failures": {
+      "landmark_decision_stump": "Three-fold landmarking requires at least 3 rows per class; the smallest class has 2",
+      "landmark_shallow_tree": "Three-fold landmarking requires at least 3 rows per class; the smallest class has 2",
+      "landmark_1nn": "Three-fold landmarking requires at least 3 rows per class; the smallest class has 2",
+      "landmark_naive_bayes": "Three-fold landmarking requires at least 3 rows per class; the smallest class has 2",
+      "landmark_lda": "Three-fold landmarking requires at least 3 rows per class; the smallest class has 2"
+    },
+    "task_seconds": 2.1907657000701874
+  },
+  {
+    "task_id": 11,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.08107980014756322,
+    "model_seconds": {
+      "landmark_decision_stump": 0.015868399990722537,
+      "landmark_shallow_tree": 0.015439699869602919,
+      "landmark_1nn": 0.0183269998524338,
+      "landmark_naive_bayes": 0.015516000101342797,
+      "landmark_lda": 0.01524570002220571
+    },
+    "failures": {},
+    "task_seconds": 2.1067276000976562
+  },
+  {
+    "task_id": 12,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 1.053697899915278,
+    "model_seconds": {
+      "landmark_decision_stump": 0.07842330005951226,
+      "landmark_shallow_tree": 0.11747869988903403,
+      "landmark_1nn": 0.09897350007668138,
+      "landmark_naive_bayes": 0.06603259989060462,
+      "landmark_lda": 0.6915102999191731
+    },
+    "failures": {},
+    "task_seconds": 3.4956373998429626
+  },
+  {
+    "task_id": 14,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.30347219994291663,
+    "model_seconds": {
+      "landmark_decision_stump": 0.040538699831813574,
+      "landmark_shallow_tree": 0.062106600031256676,
+      "landmark_1nn": 0.059680000180378556,
+      "landmark_naive_bayes": 0.029494900023564696,
+      "landmark_lda": 0.11070710001513362
+    },
+    "failures": {},
+    "task_seconds": 3.5147355999797583
+  },
+  {
+    "task_id": 15,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.08596200007013977,
+    "model_seconds": {
+      "landmark_decision_stump": 0.01636760006658733,
+      "landmark_shallow_tree": 0.016065899981185794,
+      "landmark_1nn": 0.0199649001006037,
+      "landmark_naive_bayes": 0.016500000143423676,
+      "landmark_lda": 0.016360499896109104
+    },
+    "failures": {},
+    "task_seconds": 2.703026599949226
+  },
+  {
+    "task_id": 16,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.26555929984897375,
+    "model_seconds": {
+      "landmark_decision_stump": 0.03698219987563789,
+      "landmark_shallow_tree": 0.05603560013696551,
+      "landmark_1nn": 0.05689670005813241,
+      "landmark_naive_bayes": 0.02625250001437962,
+      "landmark_lda": 0.08840720006264746
+    },
+    "failures": {},
+    "task_seconds": 3.6017004000023007
+  },
+  {
+    "task_id": 18,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.09073289996013045,
+    "model_seconds": {
+      "landmark_decision_stump": 0.017493799794465303,
+      "landmark_shallow_tree": 0.017291199881583452,
+      "landmark_1nn": 0.021746800048276782,
+      "landmark_naive_bayes": 0.01657340000383556,
+      "landmark_lda": 0.016782099846750498
+    },
+    "failures": {},
+    "task_seconds": 2.4032067998778075
+  },
+  {
+    "task_id": 22,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.2130946998950094,
+    "model_seconds": {
+      "landmark_decision_stump": 0.03022660012356937,
+      "landmark_shallow_tree": 0.04391809995286167,
+      "landmark_1nn": 0.052056799875572324,
+      "landmark_naive_bayes": 0.02282389998435974,
+      "landmark_lda": 0.06314849993214011
+    },
+    "failures": {},
+    "task_seconds": 2.6241484999191016
+  },
+  {
+    "task_id": 23,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.2537181000225246,
+    "model_seconds": {
+      "landmark_decision_stump": 0.04368080012500286,
+      "landmark_shallow_tree": 0.044402800034731627,
+      "landmark_1nn": 0.06301779998466372,
+      "landmark_naive_bayes": 0.04158030007965863,
+      "landmark_lda": 0.044973700074478984
+    },
+    "failures": {},
+    "task_seconds": 2.3130361000075936
+  },
+  {
+    "task_id": 24,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.9704788001254201,
+    "model_seconds": {
+      "landmark_decision_stump": 0.10313449986279011,
+      "landmark_shallow_tree": 0.10465100011788309,
+      "landmark_1nn": 0.13444900000467896,
+      "landmark_naive_bayes": 0.10417019994929433,
+      "landmark_lda": 0.46798600000329316
+    },
+    "failures": {},
+    "task_seconds": 3.33634310006164
+  },
+  {
+    "task_id": 25,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.3390658001881093,
+    "model_seconds": {
+      "landmark_decision_stump": 0.05710639990866184,
+      "landmark_shallow_tree": 0.05702079995535314,
+      "landmark_1nn": 0.06738579994998872,
+      "landmark_naive_bayes": 0.05733229988254607,
+      "landmark_lda": 0.07232650020159781
+    },
+    "failures": {},
+    "task_seconds": 2.2070273999124765
+  },
+  {
+    "task_id": 27,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.3078290999401361,
+    "model_seconds": {
+      "landmark_decision_stump": 0.04988069995306432,
+      "landmark_shallow_tree": 0.050101400120183825,
+      "landmark_1nn": 0.060187399853020906,
+      "landmark_naive_bayes": 0.04926390014588833,
+      "landmark_lda": 0.07612240011803806
+    },
+    "failures": {},
+    "task_seconds": 2.4909219997934997
+  },
+  {
+    "task_id": 28,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.2392603000625968,
+    "model_seconds": {
+      "landmark_decision_stump": 0.029053499922156334,
+      "landmark_shallow_tree": 0.03398680011741817,
+      "landmark_1nn": 0.06109789991751313,
+      "landmark_naive_bayes": 0.029336400097236037,
+      "landmark_lda": 0.08427049987949431
+    },
+    "failures": {},
+    "task_seconds": 2.748299199854955
+  },
+  {
+    "task_id": 29,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.2518412000499666,
+    "model_seconds": {
+      "landmark_decision_stump": 0.042507899925112724,
+      "landmark_shallow_tree": 0.04248649999499321,
+      "landmark_1nn": 0.05345520004630089,
+      "landmark_naive_bayes": 0.04115449986420572,
+      "landmark_lda": 0.0568599000107497
+    },
+    "failures": {},
+    "task_seconds": 2.65616500005126
+  },
+  {
+    "task_id": 30,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.1067781001329422,
+    "model_seconds": {
+      "landmark_decision_stump": 0.019406999927014112,
+      "landmark_shallow_tree": 0.02164159994572401,
+      "landmark_1nn": 0.028218100080266595,
+      "landmark_naive_bayes": 0.017504800111055374,
+      "landmark_lda": 0.018770300084725022
+    },
+    "failures": {},
+    "task_seconds": 2.3708528000861406
+  },
+  {
+    "task_id": 31,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.3720450000837445,
+    "model_seconds": {
+      "landmark_decision_stump": 0.05824530008248985,
+      "landmark_shallow_tree": 0.05759460013359785,
+      "landmark_1nn": 0.07360630016773939,
+      "landmark_naive_bayes": 0.05489309993572533,
+      "landmark_lda": 0.10352730005979538
+    },
+    "failures": {},
+    "task_seconds": 2.447482200106606
+  },
+  {
+    "task_id": 32,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.1307403000537306,
+    "model_seconds": {
+      "landmark_decision_stump": 0.01940890005789697,
+      "landmark_shallow_tree": 0.02290369989350438,
+      "landmark_1nn": 0.04872840014286339,
+      "landmark_naive_bayes": 0.018216599943116307,
+      "landmark_lda": 0.020178799983114004
+    },
+    "failures": {},
+    "task_seconds": 2.4990430001635104
+  },
+  {
+    "task_id": 35,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.47421270003542304,
+    "model_seconds": {
+      "landmark_decision_stump": 0.08049979992210865,
+      "landmark_shallow_tree": 0.080238499911502,
+      "landmark_1nn": 0.09005440003238618,
+      "landmark_naive_bayes": 0.08056759997271001,
+      "landmark_lda": 0.09463439998216927
+    },
+    "failures": {},
+    "task_seconds": 2.703383699990809
+  },
+  {
+    "task_id": 37,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.08485260000452399,
+    "model_seconds": {
+      "landmark_decision_stump": 0.016654300037771463,
+      "landmark_shallow_tree": 0.0163801999296993,
+      "landmark_1nn": 0.019531599944457412,
+      "landmark_naive_bayes": 0.015525800175964832,
+      "landmark_lda": 0.01606189995072782
+    },
+    "failures": {},
+    "task_seconds": 2.0925339001696557
+  },
+  {
+    "task_id": 40,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.08141109999269247,
+    "model_seconds": {
+      "landmark_decision_stump": 0.016102199908345938,
+      "landmark_shallow_tree": 0.015488100005313754,
+      "landmark_1nn": 0.018334200140088797,
+      "landmark_naive_bayes": 0.015388299943879247,
+      "landmark_lda": 0.015491100028157234
+    },
+    "failures": {},
+    "task_seconds": 2.4920975000131875
+  },
+  {
+    "task_id": 41,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.8002923999447376,
+    "model_seconds": {
+      "landmark_decision_stump": 0.08973130001686513,
+      "landmark_shallow_tree": 0.08912739995867014,
+      "landmark_1nn": 0.09933280013501644,
+      "landmark_naive_bayes": 0.09074799995869398,
+      "landmark_lda": 0.3734073000960052
+    },
+    "failures": {},
+    "task_seconds": 3.1454252002295107
+  },
+  {
+    "task_id": 42,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.20167510001920164,
+    "model_seconds": {
+      "landmark_decision_stump": 0.03900350001640618,
+      "landmark_shallow_tree": 0.03804500005207956,
+      "landmark_1nn": 0.04233710002154112,
+      "landmark_naive_bayes": 0.038319599814713,
+      "landmark_lda": 0.04011330008506775
+    },
+    "failures": {},
+    "task_seconds": 2.731123900040984
+  },
+  {
+    "task_id": 45,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 4.729882100131363,
+    "model_seconds": {
+      "landmark_decision_stump": 0.5021089999936521,
+      "landmark_shallow_tree": 0.4670841000042856,
+      "landmark_1nn": 0.5336521998979151,
+      "landmark_naive_bayes": 0.5060423000250012,
+      "landmark_lda": 2.458810899872333
+    },
+    "failures": {},
+    "task_seconds": 8.027981400024146
+  },
+  {
+    "task_id": 47,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.23430139990523458,
+    "model_seconds": {
+      "landmark_decision_stump": 0.04580229986459017,
+      "landmark_shallow_tree": 0.042200999800115824,
+      "landmark_1nn": 0.04812670010142028,
+      "landmark_naive_bayes": 0.047343699960038066,
+      "landmark_lda": 0.04480529995635152
+    },
+    "failures": {},
+    "task_seconds": 2.494587100110948
+  },
+  {
+    "task_id": 48,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.332631700206548,
+    "model_seconds": {
+      "landmark_decision_stump": 0.03875659988261759,
+      "landmark_shallow_tree": 0.06689979997463524,
+      "landmark_1nn": 0.08301139995455742,
+      "landmark_naive_bayes": 0.06707230000756681,
+      "landmark_lda": 0.06577950017526746
+    },
+    "failures": {},
+    "task_seconds": 2.83537989994511
+  },
+  {
+    "task_id": 49,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.3695924999192357,
+    "model_seconds": {
+      "landmark_decision_stump": 0.06545040011405945,
+      "landmark_shallow_tree": 0.06468329997733235,
+      "landmark_1nn": 0.07801059982739389,
+      "landmark_naive_bayes": 0.06481910008005798,
+      "landmark_lda": 0.06901420000940561
+    },
+    "failures": {},
+    "task_seconds": 2.381301699904725
+  },
+  {
+    "task_id": 50,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.36210120003670454,
+    "model_seconds": {
+      "landmark_decision_stump": 0.063651799922809,
+      "landmark_shallow_tree": 0.06684600003063679,
+      "landmark_1nn": 0.07613989990204573,
+      "landmark_naive_bayes": 0.0643811000045389,
+      "landmark_lda": 0.07227760017849505
+    },
+    "failures": {},
+    "task_seconds": 2.709129299968481
+  },
+  {
+    "task_id": 53,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.10551839997060597,
+    "model_seconds": {
+      "landmark_decision_stump": 0.01851140009239316,
+      "landmark_shallow_tree": 0.019626100081950426,
+      "landmark_1nn": 0.03205910022370517,
+      "landmark_naive_bayes": 0.01684880000539124,
+      "landmark_lda": 0.01771829999051988
+    },
+    "failures": {},
+    "task_seconds": 2.466949899913743
+  },
+  {
+    "task_id": 54,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.26304899994283915,
+    "model_seconds": {
+      "landmark_decision_stump": 0.049001599894836545,
+      "landmark_shallow_tree": 0.045277100056409836,
+      "landmark_1nn": 0.056472300086170435,
+      "landmark_naive_bayes": 0.044794199988245964,
+      "landmark_lda": 0.04889889992773533
+    },
+    "failures": {},
+    "task_seconds": 3.1548492000438273
+  },
+  {
+    "task_id": 219,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.16116579994559288,
+    "model_seconds": {
+      "landmark_decision_stump": 0.028703799936920404,
+      "landmark_shallow_tree": 0.029798900010064244,
+      "landmark_1nn": 0.04089499986730516,
+      "landmark_naive_bayes": 0.028856500051915646,
+      "landmark_lda": 0.02847599983215332
+    },
+    "failures": {},
+    "task_seconds": 3.0901711999904364
+  },
+  {
+    "task_id": 2068,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.00015989993698894978,
+    "model_seconds": {
+      "landmark_decision_stump": 0.0,
+      "landmark_shallow_tree": 0.0,
+      "landmark_1nn": 0.0,
+      "landmark_naive_bayes": 0.0,
+      "landmark_lda": 0.0
+    },
+    "failures": {
+      "landmark_decision_stump": "Three-fold landmarking requires at least 3 rows per class; the smallest class has 1",
+      "landmark_shallow_tree": "Three-fold landmarking requires at least 3 rows per class; the smallest class has 1",
+      "landmark_1nn": "Three-fold landmarking requires at least 3 rows per class; the smallest class has 1",
+      "landmark_naive_bayes": "Three-fold landmarking requires at least 3 rows per class; the smallest class has 1",
+      "landmark_lda": "Three-fold landmarking requires at least 3 rows per class; the smallest class has 1"
+    },
+    "task_seconds": 2.1509499000385404
+  },
+  {
+    "task_id": 2074,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.2894493998028338,
+    "model_seconds": {
+      "landmark_decision_stump": 0.04705279995687306,
+      "landmark_shallow_tree": 0.05580490012653172,
+      "landmark_1nn": 0.08710479992441833,
+      "landmark_naive_bayes": 0.044237100053578615,
+      "landmark_lda": 0.05279300012625754
+    },
+    "failures": {},
+    "task_seconds": 3.1927736999932677
+  },
+  {
+    "task_id": 2076,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.4730659001506865,
+    "model_seconds": {
+      "landmark_decision_stump": 0.06781550007872283,
+      "landmark_shallow_tree": 0.06933199986815453,
+      "landmark_1nn": 0.10414680000394583,
+      "landmark_naive_bayes": 0.07660869997926056,
+      "landmark_lda": 0.12584979995153844
+    },
+    "failures": {},
+    "task_seconds": 3.212361600017175
+  },
+  {
+    "task_id": 2079,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.4699245998635888,
+    "model_seconds": {
+      "landmark_decision_stump": 0.05202180007472634,
+      "landmark_shallow_tree": 0.06559889996424317,
+      "landmark_1nn": 0.07987629994750023,
+      "landmark_naive_bayes": 0.06484460015781224,
+      "landmark_lda": 0.19817940006032586
+    },
+    "failures": {},
+    "task_seconds": 3.541654200060293
+  },
+  {
+    "task_id": 2867,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 1.1929774000309408,
+    "model_seconds": {
+      "landmark_decision_stump": 0.1860772999934852,
+      "landmark_shallow_tree": 0.18562530004419386,
+      "landmark_1nn": 0.2004327999893576,
+      "landmark_naive_bayes": 0.18642639997415245,
+      "landmark_lda": 0.3384273999836296
+    },
+    "failures": {},
+    "task_seconds": 3.3308145001064986
+  },
+  {
+    "task_id": 3021,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 1.2542793001048267,
+    "model_seconds": {
+      "landmark_decision_stump": 0.21242829994298518,
+      "landmark_shallow_tree": 0.21416840003803372,
+      "landmark_1nn": 0.24581429990939796,
+      "landmark_naive_bayes": 0.21605440019629896,
+      "landmark_lda": 0.2648179999087006
+    },
+    "failures": {},
+    "task_seconds": 3.7900355998426676
+  },
+  {
+    "task_id": 3022,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.29171470017172396,
+    "model_seconds": {
+      "landmark_decision_stump": 0.05287809995934367,
+      "landmark_shallow_tree": 0.052555999951437116,
+      "landmark_1nn": 0.07258589984849095,
+      "landmark_naive_bayes": 0.05156119982711971,
+      "landmark_lda": 0.05374330002814531
+    },
+    "failures": {},
+    "task_seconds": 3.123498300090432
+  },
+  {
+    "task_id": 3481,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 3.574414399918169,
+    "model_seconds": {
+      "landmark_decision_stump": 0.3926748998928815,
+      "landmark_shallow_tree": 0.5867816000245512,
+      "landmark_1nn": 0.22950870008207858,
+      "landmark_naive_bayes": 0.3281090999953449,
+      "landmark_lda": 2.03183769993484
+    },
+    "failures": {},
+    "task_seconds": 14.301553500117734
+  },
+  {
+    "task_id": 3485,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 5.034061099868268,
+    "model_seconds": {
+      "landmark_decision_stump": 0.2373239998705685,
+      "landmark_shallow_tree": 0.44371240003965795,
+      "landmark_1nn": 0.27909639989957213,
+      "landmark_naive_bayes": 0.18960109981708229,
+      "landmark_lda": 3.8695170001592487
+    },
+    "failures": {},
+    "task_seconds": 10.938023699913174
+  },
+  {
+    "task_id": 3510,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.23062429996207356,
+    "model_seconds": {
+      "landmark_decision_stump": 0.038097399985417724,
+      "landmark_shallow_tree": 0.04622840019874275,
+      "landmark_1nn": 0.07002720003947616,
+      "landmark_naive_bayes": 0.03621739987283945,
+      "landmark_lda": 0.03772650007158518
+    },
+    "failures": {},
+    "task_seconds": 4.583281300030649
+  },
+  {
+    "task_id": 3512,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.22429919987916946,
+    "model_seconds": {
+      "landmark_decision_stump": 0.023064900189638138,
+      "landmark_shallow_tree": 0.028976599918678403,
+      "landmark_1nn": 0.05311489989981055,
+      "landmark_naive_bayes": 0.03819840005598962,
+      "landmark_lda": 0.08015669998712838
+    },
+    "failures": {},
+    "task_seconds": 3.136475699953735
+  },
+  {
+    "task_id": 3540,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.17785560013726354,
+    "model_seconds": {
+      "landmark_decision_stump": 0.032466799952089787,
+      "landmark_shallow_tree": 0.031628600088879466,
+      "landmark_1nn": 0.0411720999982208,
+      "landmark_naive_bayes": 0.03154510003514588,
+      "landmark_lda": 0.03249509981833398
+    },
+    "failures": {},
+    "task_seconds": 2.709436299977824
+  },
+  {
+    "task_id": 3543,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.273273800034076,
+    "model_seconds": {
+      "landmark_decision_stump": 0.0493901998270303,
+      "landmark_shallow_tree": 0.049477600026875734,
+      "landmark_1nn": 0.06722299987450242,
+      "landmark_naive_bayes": 0.048284299904480577,
+      "landmark_lda": 0.04961029998958111
+    },
+    "failures": {},
+    "task_seconds": 2.78174060001038
+  },
+  {
+    "task_id": 3549,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.3348312000744045,
+    "model_seconds": {
+      "landmark_decision_stump": 0.04241120000369847,
+      "landmark_shallow_tree": 0.04802750004455447,
+      "landmark_1nn": 0.05781970010139048,
+      "landmark_naive_bayes": 0.04223640006966889,
+      "landmark_lda": 0.14283509994857013
+    },
+    "failures": {},
+    "task_seconds": 3.2708722001407295
+  },
+  {
+    "task_id": 3560,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.18688799999654293,
+    "model_seconds": {
+      "landmark_decision_stump": 0.02339210011996329,
+      "landmark_shallow_tree": 0.023830799851566553,
+      "landmark_1nn": 0.047484700102359056,
+      "landmark_naive_bayes": 0.041740600019693375,
+      "landmark_lda": 0.04252499993890524
+    },
+    "failures": {},
+    "task_seconds": 2.6186115997843444
+  },
+  {
+    "task_id": 3561,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.3775297999382019,
+    "model_seconds": {
+      "landmark_decision_stump": 0.056222999934107065,
+      "landmark_shallow_tree": 0.056412900099530816,
+      "landmark_1nn": 0.06923600006848574,
+      "landmark_naive_bayes": 0.05516409990377724,
+      "landmark_lda": 0.12816790002398193
+    },
+    "failures": {},
+    "task_seconds": 2.998636099975556
+  },
+  {
+    "task_id": 3566,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.0001495999749749899,
+    "model_seconds": {
+      "landmark_decision_stump": 0.0,
+      "landmark_shallow_tree": 0.0,
+      "landmark_1nn": 0.0,
+      "landmark_naive_bayes": 0.0,
+      "landmark_lda": 0.0
+    },
+    "failures": {
+      "landmark_decision_stump": "Three-fold landmarking requires at least 3 rows per class; the smallest class has 1",
+      "landmark_shallow_tree": "Three-fold landmarking requires at least 3 rows per class; the smallest class has 1",
+      "landmark_1nn": "Three-fold landmarking requires at least 3 rows per class; the smallest class has 1",
+      "landmark_naive_bayes": "Three-fold landmarking requires at least 3 rows per class; the smallest class has 1",
+      "landmark_lda": "Three-fold landmarking requires at least 3 rows per class; the smallest class has 1"
+    },
+    "task_seconds": 2.4541048000101
+  },
+  {
+    "task_id": 3567,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.21911379997618496,
+    "model_seconds": {
+      "landmark_decision_stump": 0.029175099916756153,
+      "landmark_shallow_tree": 0.029402000131085515,
+      "landmark_1nn": 0.05574739980511367,
+      "landmark_naive_bayes": 0.051183999981731176,
+      "landmark_lda": 0.04947649990208447
+    },
+    "failures": {},
+    "task_seconds": 2.264509400120005
+  },
+  {
+    "task_id": 3573,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 11.076017099898309,
+    "model_seconds": {
+      "landmark_decision_stump": 0.40241330000571907,
+      "landmark_shallow_tree": 0.46288740006275475,
+      "landmark_1nn": 0.46748659992590547,
+      "landmark_naive_bayes": 0.4915211999323219,
+      "landmark_lda": 9.237180100055411
+    },
+    "failures": {},
+    "task_seconds": 24.10608459985815
+  },
+  {
+    "task_id": 3602,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.13975020009092987,
+    "model_seconds": {
+      "landmark_decision_stump": 0.026521700201556087,
+      "landmark_shallow_tree": 0.0271440998185426,
+      "landmark_1nn": 0.030134900007396936,
+      "landmark_naive_bayes": 0.026768799871206284,
+      "landmark_lda": 0.028184100054204464
+    },
+    "failures": {},
+    "task_seconds": 2.9243693000171334
+  },
+  {
+    "task_id": 3620,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.13349010003730655,
+    "model_seconds": {
+      "landmark_decision_stump": 0.025778800016269088,
+      "landmark_shallow_tree": 0.026259500067681074,
+      "landmark_1nn": 0.029303000075742602,
+      "landmark_naive_bayes": 0.025317999999970198,
+      "landmark_lda": 0.025697299977764487
+    },
+    "failures": {},
+    "task_seconds": 2.4895705999806523
+  },
+  {
+    "task_id": 3647,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.13764710002578795,
+    "model_seconds": {
+      "landmark_decision_stump": 0.027958099963143468,
+      "landmark_shallow_tree": 0.026418300112709403,
+      "landmark_1nn": 0.029904199996963143,
+      "landmark_naive_bayes": 0.026075399946421385,
+      "landmark_lda": 0.026394000044092536
+    },
+    "failures": {},
+    "task_seconds": 2.480155900120735
+  },
+  {
+    "task_id": 3686,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.2522501000203192,
+    "model_seconds": {
+      "landmark_decision_stump": 0.04303770000115037,
+      "landmark_shallow_tree": 0.0536784001160413,
+      "landmark_1nn": 0.07899480010382831,
+      "landmark_naive_bayes": 0.03551389998756349,
+      "landmark_lda": 0.03940039989538491
+    },
+    "failures": {},
+    "task_seconds": 3.8757484999950975
+  },
+  {
+    "task_id": 3711,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.22213399992324412,
+    "model_seconds": {
+      "landmark_decision_stump": 0.03417619992978871,
+      "landmark_shallow_tree": 0.03742850013077259,
+      "landmark_1nn": 0.07527150004170835,
+      "landmark_naive_bayes": 0.034688099985942245,
+      "landmark_lda": 0.038321000058203936
+    },
+    "failures": {},
+    "task_seconds": 2.8404866999480873
+  },
+  {
+    "task_id": 3731,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.13156119990162551,
+    "model_seconds": {
+      "landmark_decision_stump": 0.01693779998458922,
+      "landmark_shallow_tree": 0.016449199989438057,
+      "landmark_1nn": 0.03613260015845299,
+      "landmark_naive_bayes": 0.02826460008509457,
+      "landmark_lda": 0.030187200056388974
+    },
+    "failures": {},
+    "task_seconds": 2.4423939001280814
+  },
+  {
+    "task_id": 3735,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.09633199987001717,
+    "model_seconds": {
+      "landmark_decision_stump": 0.01774060004390776,
+      "landmark_shallow_tree": 0.01956650009378791,
+      "landmark_1nn": 0.022952399915084243,
+      "landmark_naive_bayes": 0.01621500006876886,
+      "landmark_lda": 0.018823100021108985
+    },
+    "failures": {},
+    "task_seconds": 2.6469981998670846
+  },
+  {
+    "task_id": 3739,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.1696975000668317,
+    "model_seconds": {
+      "landmark_decision_stump": 0.029651100048795342,
+      "landmark_shallow_tree": 0.03119929996319115,
+      "landmark_1nn": 0.041075400076806545,
+      "landmark_naive_bayes": 0.030798499938100576,
+      "landmark_lda": 0.03197319991886616
+    },
+    "failures": {},
+    "task_seconds": 2.285634299973026
+  },
+  {
+    "task_id": 3748,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.15849360008724034,
+    "model_seconds": {
+      "landmark_decision_stump": 0.028043400030583143,
+      "landmark_shallow_tree": 0.033430200070142746,
+      "landmark_1nn": 0.03211590019054711,
+      "landmark_naive_bayes": 0.03231650008819997,
+      "landmark_lda": 0.03161319997161627
+    },
+    "failures": {},
+    "task_seconds": 3.283579100156203
+  },
+  {
+    "task_id": 3779,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.15031299996189773,
+    "model_seconds": {
+      "landmark_decision_stump": 0.02727019996382296,
+      "landmark_shallow_tree": 0.03110329993069172,
+      "landmark_1nn": 0.032678999938070774,
+      "landmark_naive_bayes": 0.0282409000210464,
+      "landmark_lda": 0.030037200078368187
+    },
+    "failures": {},
+    "task_seconds": 2.7012231999542564
+  },
+  {
+    "task_id": 3797,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.34673700015991926,
+    "model_seconds": {
+      "landmark_decision_stump": 0.06187970004975796,
+      "landmark_shallow_tree": 0.06146860006265342,
+      "landmark_1nn": 0.08219529991038144,
+      "landmark_naive_bayes": 0.05742570012807846,
+      "landmark_lda": 0.06917399982921779
+    },
+    "failures": {},
+    "task_seconds": 2.8740489999763668
+  },
+  {
+    "task_id": 3889,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 2.161981899989769,
+    "model_seconds": {
+      "landmark_decision_stump": 0.12055830005556345,
+      "landmark_shallow_tree": 0.13646319997496903,
+      "landmark_1nn": 0.1760663001332432,
+      "landmark_naive_bayes": 0.1245842999778688,
+      "landmark_lda": 1.6005146999377757
+    },
+    "failures": {},
+    "task_seconds": 5.184715599985793
+  },
+  {
+    "task_id": 3891,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 10.990311799803749,
+    "model_seconds": {
+      "landmark_decision_stump": 0.3285044999793172,
+      "landmark_shallow_tree": 0.7208853999618441,
+      "landmark_1nn": 0.6136753999162465,
+      "landmark_naive_bayes": 0.514523700112477,
+      "landmark_lda": 8.80872969981283
+    },
+    "failures": {},
+    "task_seconds": 15.401381300063804
+  },
+  {
+    "task_id": 3896,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.2780642998404801,
+    "model_seconds": {
+      "landmark_decision_stump": 0.04244079999625683,
+      "landmark_shallow_tree": 0.04407449997961521,
+      "landmark_1nn": 0.08532509999349713,
+      "landmark_naive_bayes": 0.041438400046899915,
+      "landmark_lda": 0.06263349996879697
+    },
+    "failures": {},
+    "task_seconds": 2.542283199960366
+  },
+  {
+    "task_id": 3897,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.4861837001517415,
+    "model_seconds": {
+      "landmark_decision_stump": 0.08115570014342666,
+      "landmark_shallow_tree": 0.09629159979522228,
+      "landmark_1nn": 0.12171139987185597,
+      "landmark_naive_bayes": 0.07785289990715683,
+      "landmark_lda": 0.09253400005400181
+    },
+    "failures": {},
+    "task_seconds": 3.526995599968359
+  },
+  {
+    "task_id": 3902,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.23629259993322194,
+    "model_seconds": {
+      "landmark_decision_stump": 0.040208599995821714,
+      "landmark_shallow_tree": 0.04437669995240867,
+      "landmark_1nn": 0.06659850012511015,
+      "landmark_naive_bayes": 0.038756600115448236,
+      "landmark_lda": 0.044992499984800816
+    },
+    "failures": {},
+    "task_seconds": 3.1326780000235885
+  },
+  {
+    "task_id": 3903,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.23610620014369488,
+    "model_seconds": {
+      "landmark_decision_stump": 0.04092520009726286,
+      "landmark_shallow_tree": 0.04535980010405183,
+      "landmark_1nn": 0.0656812998931855,
+      "landmark_naive_bayes": 0.03824249980971217,
+      "landmark_lda": 0.044555800035595894
+    },
+    "failures": {},
+    "task_seconds": 2.8314012999180704
+  },
+  {
+    "task_id": 3904,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.19706030003726482,
+    "model_seconds": {
+      "landmark_decision_stump": 0.02327289991080761,
+      "landmark_shallow_tree": 0.02499020006507635,
+      "landmark_1nn": 0.07121879979968071,
+      "landmark_naive_bayes": 0.03622790006920695,
+      "landmark_lda": 0.04005629988387227
+    },
+    "failures": {},
+    "task_seconds": 2.8776955001521856
+  },
+  {
+    "task_id": 3913,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.15322400000877678,
+    "model_seconds": {
+      "landmark_decision_stump": 0.018116099992766976,
+      "landmark_shallow_tree": 0.02472779992967844,
+      "landmark_1nn": 0.047265199944376945,
+      "landmark_naive_bayes": 0.030735200038179755,
+      "landmark_lda": 0.03137340000830591
+    },
+    "failures": {},
+    "task_seconds": 2.899906100006774
+  },
+  {
+    "task_id": 3917,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.2191043000202626,
+    "model_seconds": {
+      "landmark_decision_stump": 0.03393899998627603,
+      "landmark_shallow_tree": 0.039010200183838606,
+      "landmark_1nn": 0.07082100003026426,
+      "landmark_naive_bayes": 0.035815900191664696,
+      "landmark_lda": 0.03869720012880862
+    },
+    "failures": {},
+    "task_seconds": 3.0000954000279307
+  },
+  {
+    "task_id": 3918,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.15830050013028085,
+    "model_seconds": {
+      "landmark_decision_stump": 0.019397899974137545,
+      "landmark_shallow_tree": 0.020665400195866823,
+      "landmark_1nn": 0.05323919979855418,
+      "landmark_naive_bayes": 0.03248540009371936,
+      "landmark_lda": 0.0317134999204427
+    },
+    "failures": {},
+    "task_seconds": 2.63170349993743
+  },
+  {
+    "task_id": 3950,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 3.3936771999578923,
+    "model_seconds": {
+      "landmark_decision_stump": 0.11487750010564923,
+      "landmark_shallow_tree": 0.20810050005093217,
+      "landmark_1nn": 0.18599870009347796,
+      "landmark_naive_bayes": 0.13634149986319244,
+      "landmark_lda": 2.7433022998739034
+    },
+    "failures": {},
+    "task_seconds": 7.891232299851254
+  },
+  {
+    "task_id": 3954,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.10964010003954172,
+    "model_seconds": {
+      "landmark_decision_stump": 0.02025970001704991,
+      "landmark_shallow_tree": 0.02195900003425777,
+      "landmark_1nn": 0.030512599973008037,
+      "landmark_naive_bayes": 0.01707229996100068,
+      "landmark_lda": 0.018503899918869138
+    },
+    "failures": {},
+    "task_seconds": 3.745197300100699
+  },
+  {
+    "task_id": 7592,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.7346961000002921,
+    "model_seconds": {
+      "landmark_decision_stump": 0.06926289992406964,
+      "landmark_shallow_tree": 0.10865220008417964,
+      "landmark_1nn": 0.16017430019564927,
+      "landmark_naive_bayes": 0.11788869998417795,
+      "landmark_lda": 0.2541777999140322
+    },
+    "failures": {},
+    "task_seconds": 4.092920399969444
+  },
+  {
+    "task_id": 7593,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 2.2571670000907034,
+    "model_seconds": {
+      "landmark_decision_stump": 0.2452787000220269,
+      "landmark_shallow_tree": 0.4027863999363035,
+      "landmark_1nn": 0.42954799998551607,
+      "landmark_naive_bayes": 0.3869190998375416,
+      "landmark_lda": 0.6586938998661935
+    },
+    "failures": {},
+    "task_seconds": 9.525585599942133
+  },
+  {
+    "task_id": 9890,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.2084969999268651,
+    "model_seconds": {
+      "landmark_decision_stump": 0.020987499970942736,
+      "landmark_shallow_tree": 0.022320900112390518,
+      "landmark_1nn": 0.07037540012970567,
+      "landmark_naive_bayes": 0.037502999883145094,
+      "landmark_lda": 0.03492760006338358
+    },
+    "failures": {},
+    "task_seconds": 6.052533699898049
+  },
+  {
+    "task_id": 9892,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.48854719987139106,
+    "model_seconds": {
+      "landmark_decision_stump": 0.05574099998921156,
+      "landmark_shallow_tree": 0.08752340008504689,
+      "landmark_1nn": 0.12114429986104369,
+      "landmark_naive_bayes": 0.08483930001966655,
+      "landmark_lda": 0.10791840008459985
+    },
+    "failures": {},
+    "task_seconds": 2.9228584999218583
+  },
+  {
+    "task_id": 9945,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.13208770006895065,
+    "model_seconds": {
+      "landmark_decision_stump": 0.01819229987449944,
+      "landmark_shallow_tree": 0.019116099923849106,
+      "landmark_1nn": 0.02407749998383224,
+      "landmark_naive_bayes": 0.0352008999325335,
+      "landmark_lda": 0.030128399841487408
+    },
+    "failures": {},
+    "task_seconds": 3.42778699984774
+  },
+  {
+    "task_id": 9946,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.17109799990430474,
+    "model_seconds": {
+      "landmark_decision_stump": 0.029447500128298998,
+      "landmark_shallow_tree": 0.0348469999153167,
+      "landmark_1nn": 0.047796999802812934,
+      "landmark_naive_bayes": 0.024566099978983402,
+      "landmark_lda": 0.033698899904266
+    },
+    "failures": {},
+    "task_seconds": 2.7770947001408786
+  },
+  {
+    "task_id": 9952,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.1075453998055309,
+    "model_seconds": {
+      "landmark_decision_stump": 0.01743549993261695,
+      "landmark_shallow_tree": 0.025911999866366386,
+      "landmark_1nn": 0.027901599882170558,
+      "landmark_naive_bayes": 0.017640200210735202,
+      "landmark_lda": 0.017599300015717745
+    },
+    "failures": {},
+    "task_seconds": 2.8839187000412494
+  },
+  {
+    "task_id": 9956,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.5794136000331491,
+    "model_seconds": {
+      "landmark_decision_stump": 0.054147700080648065,
+      "landmark_shallow_tree": 0.07785560004413128,
+      "landmark_1nn": 0.08202370000071824,
+      "landmark_naive_bayes": 0.10039949999190867,
+      "landmark_lda": 0.2618382000364363
+    },
+    "failures": {},
+    "task_seconds": 3.230818700045347
+  },
+  {
+    "task_id": 9957,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.23126119980588555,
+    "model_seconds": {
+      "landmark_decision_stump": 0.03915570001117885,
+      "landmark_shallow_tree": 0.04226020001806319,
+      "landmark_1nn": 0.06244500004686415,
+      "landmark_naive_bayes": 0.03589810011908412,
+      "landmark_lda": 0.0493714998010546
+    },
+    "failures": {},
+    "task_seconds": 3.1585256000980735
+  },
+  {
+    "task_id": 9960,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.2430729998741299,
+    "model_seconds": {
+      "landmark_decision_stump": 0.03330480004660785,
+      "landmark_shallow_tree": 0.052342900075018406,
+      "landmark_1nn": 0.07737019984051585,
+      "landmark_naive_bayes": 0.03700500004924834,
+      "landmark_lda": 0.04182410007342696
+    },
+    "failures": {},
+    "task_seconds": 3.2499762000516057
+  },
+  {
+    "task_id": 9964,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 1.585565699962899,
+    "model_seconds": {
+      "landmark_decision_stump": 0.09181639994494617,
+      "landmark_shallow_tree": 0.0987056999001652,
+      "landmark_1nn": 0.14063429995439947,
+      "landmark_naive_bayes": 0.10255439998582006,
+      "landmark_lda": 1.148835300002247
+    },
+    "failures": {},
+    "task_seconds": 4.07694169995375
+  },
+  {
+    "task_id": 9965,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.09267299994826317,
+    "model_seconds": {
+      "landmark_decision_stump": 0.016501900041475892,
+      "landmark_shallow_tree": 0.017419000156223774,
+      "landmark_1nn": 0.021869099931791425,
+      "landmark_naive_bayes": 0.016106300055980682,
+      "landmark_lda": 0.01651989994570613
+    },
+    "failures": {},
+    "task_seconds": 3.222046999959275
+  },
+  {
+    "task_id": 9971,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.16615840001031756,
+    "model_seconds": {
+      "landmark_decision_stump": 0.024988000048324466,
+      "landmark_shallow_tree": 0.024966900004073977,
+      "landmark_1nn": 0.06453109998255968,
+      "landmark_naive_bayes": 0.024355600122362375,
+      "landmark_lda": 0.024762999964877963
+    },
+    "failures": {},
+    "task_seconds": 2.493820699863136
+  },
+  {
+    "task_id": 9974,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.32369960006326437,
+    "model_seconds": {
+      "landmark_decision_stump": 0.05663569993339479,
+      "landmark_shallow_tree": 0.06268749991431832,
+      "landmark_1nn": 0.07022849982604384,
+      "landmark_naive_bayes": 0.05720039992593229,
+      "landmark_lda": 0.060100700007751584
+    },
+    "failures": {},
+    "task_seconds": 5.912341400049627
+  },
+  {
+    "task_id": 9976,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 8.765613900031894,
+    "model_seconds": {
+      "landmark_decision_stump": 0.3699311998207122,
+      "landmark_shallow_tree": 0.5208427000325173,
+      "landmark_1nn": 0.38307170011103153,
+      "landmark_naive_bayes": 0.3126626000739634,
+      "landmark_lda": 7.172063100151718
+    },
+    "failures": {},
+    "task_seconds": 11.955804100027308
+  },
+  {
+    "task_id": 9977,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 3.462426600046456,
+    "model_seconds": {
+      "landmark_decision_stump": 0.28967870003543794,
+      "landmark_shallow_tree": 0.303574200021103,
+      "landmark_1nn": 0.3329320999328047,
+      "landmark_naive_bayes": 0.2871226000133902,
+      "landmark_lda": 2.132929499959573
+    },
+    "failures": {},
+    "task_seconds": 7.30488789989613
+  },
+  {
+    "task_id": 9978,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.4698690001387149,
+    "model_seconds": {
+      "landmark_decision_stump": 0.03654929995536804,
+      "landmark_shallow_tree": 0.05532769998535514,
+      "landmark_1nn": 0.09562280005775392,
+      "landmark_naive_bayes": 0.05807440006174147,
+      "landmark_lda": 0.22286159987561405
+    },
+    "failures": {},
+    "task_seconds": 3.1140546000096947
+  },
+  {
+    "task_id": 9979,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.1553460001014173,
+    "model_seconds": {
+      "landmark_decision_stump": 0.023257300024852157,
+      "landmark_shallow_tree": 0.024082000134512782,
+      "landmark_1nn": 0.049843099899590015,
+      "landmark_naive_bayes": 0.022144600050523877,
+      "landmark_lda": 0.03507840004749596
+    },
+    "failures": {},
+    "task_seconds": 2.930172400083393
+  },
+  {
+    "task_id": 9981,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 4.373739499831572,
+    "model_seconds": {
+      "landmark_decision_stump": 0.19117429992184043,
+      "landmark_shallow_tree": 0.18043279997073114,
+      "landmark_1nn": 0.2662299999501556,
+      "landmark_naive_bayes": 0.268154599936679,
+      "landmark_lda": 3.464987700106576
+    },
+    "failures": {},
+    "task_seconds": 7.174599100137129
+  },
+  {
+    "task_id": 9984,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.15171850007027388,
+    "model_seconds": {
+      "landmark_decision_stump": 0.02852199994958937,
+      "landmark_shallow_tree": 0.029779900098219514,
+      "landmark_1nn": 0.03422980010509491,
+      "landmark_naive_bayes": 0.02826780010946095,
+      "landmark_lda": 0.029921500012278557
+    },
+    "failures": {},
+    "task_seconds": 2.192536399932578
+  },
+  {
+    "task_id": 9985,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.35123919998295605,
+    "model_seconds": {
+      "landmark_decision_stump": 0.05730999982915819,
+      "landmark_shallow_tree": 0.07237869990058243,
+      "landmark_1nn": 0.09864209988154471,
+      "landmark_naive_bayes": 0.051427500089630485,
+      "landmark_lda": 0.06885020015761256
+    },
+    "failures": {},
+    "task_seconds": 3.502290799980983
+  },
+  {
+    "task_id": 9986,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.9017013998236507,
+    "model_seconds": {
+      "landmark_decision_stump": 0.13888039998710155,
+      "landmark_shallow_tree": 0.2173943999223411,
+      "landmark_1nn": 0.15360990003682673,
+      "landmark_naive_bayes": 0.10317160002887249,
+      "landmark_lda": 0.28426370001398027
+    },
+    "failures": {},
+    "task_seconds": 11.336908800061792
+  },
+  {
+    "task_id": 10089,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.2907519999425858,
+    "model_seconds": {
+      "landmark_decision_stump": 0.052396300015971065,
+      "landmark_shallow_tree": 0.053593300050124526,
+      "landmark_1nn": 0.05839839996770024,
+      "landmark_naive_bayes": 0.05671379994601011,
+      "landmark_lda": 0.05421500001102686
+    },
+    "failures": {},
+    "task_seconds": 2.6867383997887373
+  },
+  {
+    "task_id": 10093,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.1482823002152145,
+    "model_seconds": {
+      "landmark_decision_stump": 0.027399000013247132,
+      "landmark_shallow_tree": 0.028154100058600307,
+      "landmark_1nn": 0.03511870000511408,
+      "landmark_naive_bayes": 0.026716400170698762,
+      "landmark_lda": 0.029785600025206804
+    },
+    "failures": {},
+    "task_seconds": 2.94236240000464
+  },
+  {
+    "task_id": 10101,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.14371019997633994,
+    "model_seconds": {
+      "landmark_decision_stump": 0.02733150008134544,
+      "landmark_shallow_tree": 0.027374600060284138,
+      "landmark_1nn": 0.03197540016844869,
+      "landmark_naive_bayes": 0.027578999986872077,
+      "landmark_lda": 0.028443600051105022
+    },
+    "failures": {},
+    "task_seconds": 2.296640600077808
+  },
+  {
+    "task_id": 14951,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.11775889992713928,
+    "model_seconds": {
+      "landmark_decision_stump": 0.019644200103357434,
+      "landmark_shallow_tree": 0.02377959992736578,
+      "landmark_1nn": 0.03629359998740256,
+      "landmark_naive_bayes": 0.017317499965429306,
+      "landmark_lda": 0.019455399829894304
+    },
+    "failures": {},
+    "task_seconds": 2.990923000033945
+  },
+  {
+    "task_id": 14952,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 1.4867191000375897,
+    "model_seconds": {
+      "landmark_decision_stump": 0.24705689982511103,
+      "landmark_shallow_tree": 0.25207899999804795,
+      "landmark_1nn": 0.2799305999651551,
+      "landmark_naive_bayes": 0.20968970004469156,
+      "landmark_lda": 0.36561979982070625
+    },
+    "failures": {},
+    "task_seconds": 4.069901899900287
+  },
+  {
+    "task_id": 14954,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.4298471000511199,
+    "model_seconds": {
+      "landmark_decision_stump": 0.06395229999907315,
+      "landmark_shallow_tree": 0.06397719983942807,
+      "landmark_1nn": 0.07768310001119971,
+      "landmark_naive_bayes": 0.06464799982495606,
+      "landmark_lda": 0.13021329999901354
+    },
+    "failures": {},
+    "task_seconds": 2.69940789998509
+  },
+  {
+    "task_id": 14964,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.17587210005149245,
+    "model_seconds": {
+      "landmark_decision_stump": 0.03245629998855293,
+      "landmark_shallow_tree": 0.03411380015313625,
+      "landmark_1nn": 0.04258170002140105,
+      "landmark_naive_bayes": 0.03236409998498857,
+      "landmark_lda": 0.03218520013615489
+    },
+    "failures": {},
+    "task_seconds": 2.4629947000648826
+  },
+  {
+    "task_id": 14965,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.6863110000267625,
+    "model_seconds": {
+      "landmark_decision_stump": 0.11050430010072887,
+      "landmark_shallow_tree": 0.11407630005851388,
+      "landmark_1nn": 0.1530870001297444,
+      "landmark_naive_bayes": 0.11063869995996356,
+      "landmark_lda": 0.15636100014671683
+    },
+    "failures": {},
+    "task_seconds": 3.411023500142619
+  },
+  {
+    "task_id": 14967,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.5131940999999642,
+    "model_seconds": {
+      "landmark_decision_stump": 0.06764580006711185,
+      "landmark_shallow_tree": 0.07234539999626577,
+      "landmark_1nn": 0.11143420008011162,
+      "landmark_naive_bayes": 0.08008280000649393,
+      "landmark_lda": 0.17033549980260432
+    },
+    "failures": {},
+    "task_seconds": 3.1049915000330657
+  },
+  {
+    "task_id": 14969,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.308235100004822,
+    "model_seconds": {
+      "landmark_decision_stump": 0.05160709982737899,
+      "landmark_shallow_tree": 0.07069359999150038,
+      "landmark_1nn": 0.09330369997769594,
+      "landmark_naive_bayes": 0.04173399996943772,
+      "landmark_lda": 0.04840570013038814
+    },
+    "failures": {},
+    "task_seconds": 5.2245639998000115
+  },
+  {
+    "task_id": 14970,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 11.59026649990119,
+    "model_seconds": {
+      "landmark_decision_stump": 0.3428521000314504,
+      "landmark_shallow_tree": 0.7844537000637501,
+      "landmark_1nn": 0.41054109996184707,
+      "landmark_naive_bayes": 0.27131869993172586,
+      "landmark_lda": 9.775938700186089
+    },
+    "failures": {},
+    "task_seconds": 36.7425615999382
+  },
+  {
+    "task_id": 34539,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 2.2038128999993205,
+    "model_seconds": {
+      "landmark_decision_stump": 0.42842969996854663,
+      "landmark_shallow_tree": 0.7181195998564363,
+      "landmark_1nn": 0.463691100012511,
+      "landmark_naive_bayes": 0.5498303000349551,
+      "landmark_lda": 1.8900027498602867e-05
+    },
+    "failures": {
+      "landmark_lda": "Fold 1: MemoryError: estimated 500,000,352 bytes for 3,263 encoded columns exceeds the 268,435,456-byte budget"
+    },
+    "task_seconds": 5.3715017000213265
+  },
+  {
+    "task_id": 125920,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.8020111001096666,
+    "model_seconds": {
+      "landmark_decision_stump": 0.08598340000025928,
+      "landmark_shallow_tree": 0.0861143998336047,
+      "landmark_1nn": 0.09763319999910891,
+      "landmark_naive_bayes": 0.08231440000236034,
+      "landmark_lda": 0.419832699932158
+    },
+    "failures": {},
+    "task_seconds": 2.967790100025013
+  },
+  {
+    "task_id": 125921,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.14149839989840984,
+    "model_seconds": {
+      "landmark_decision_stump": 0.02696100017055869,
+      "landmark_shallow_tree": 0.02632519998587668,
+      "landmark_1nn": 0.0315654999576509,
+      "landmark_naive_bayes": 0.028286899905651808,
+      "landmark_lda": 0.027300499845296144
+    },
+    "failures": {},
+    "task_seconds": 2.482791000045836
+  },
+  {
+    "task_id": 125922,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.2761959999334067,
+    "model_seconds": {
+      "landmark_decision_stump": 0.029494799906387925,
+      "landmark_shallow_tree": 0.05271000019274652,
+      "landmark_1nn": 0.0882859998382628,
+      "landmark_naive_bayes": 0.05002790014259517,
+      "landmark_lda": 0.05425299983471632
+    },
+    "failures": {},
+    "task_seconds": 4.2225920998025686
+  },
+  {
+    "task_id": 145793,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.15682919998653233,
+    "model_seconds": {
+      "landmark_decision_stump": 0.028910400113090873,
+      "landmark_shallow_tree": 0.03035519993864,
+      "landmark_1nn": 0.03938580001704395,
+      "landmark_naive_bayes": 0.028755399864166975,
+      "landmark_lda": 0.028287800028920174
+    },
+    "failures": {},
+    "task_seconds": 2.425274800043553
+  },
+  {
+    "task_id": 145799,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.31343009998090565,
+    "model_seconds": {
+      "landmark_decision_stump": 0.05590459983795881,
+      "landmark_shallow_tree": 0.05565680004656315,
+      "landmark_1nn": 0.06470920005813241,
+      "landmark_naive_bayes": 0.05411120015196502,
+      "landmark_lda": 0.059404199942946434
+    },
+    "failures": {},
+    "task_seconds": 3.085602399893105
+  },
+  {
+    "task_id": 145847,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.526333199813962,
+    "model_seconds": {
+      "landmark_decision_stump": 0.06420769984833896,
+      "landmark_shallow_tree": 0.08576020016334951,
+      "landmark_1nn": 0.07771910005249083,
+      "landmark_naive_bayes": 0.05200470006093383,
+      "landmark_lda": 0.2447770000435412
+    },
+    "failures": {},
+    "task_seconds": 3.4103888999670744
+  },
+  {
+    "task_id": 145977,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.00015680002979934216,
+    "model_seconds": {
+      "landmark_decision_stump": 0.0,
+      "landmark_shallow_tree": 0.0,
+      "landmark_1nn": 0.0,
+      "landmark_naive_bayes": 0.0,
+      "landmark_lda": 0.0
+    },
+    "failures": {
+      "landmark_decision_stump": "Three-fold landmarking requires at least 3 rows per class; the smallest class has 2",
+      "landmark_shallow_tree": "Three-fold landmarking requires at least 3 rows per class; the smallest class has 2",
+      "landmark_1nn": "Three-fold landmarking requires at least 3 rows per class; the smallest class has 2",
+      "landmark_naive_bayes": "Three-fold landmarking requires at least 3 rows per class; the smallest class has 2",
+      "landmark_lda": "Three-fold landmarking requires at least 3 rows per class; the smallest class has 2"
+    },
+    "task_seconds": 2.361727900104597
+  },
+  {
+    "task_id": 145984,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.1798212002031505,
+    "model_seconds": {
+      "landmark_decision_stump": 0.03342769993469119,
+      "landmark_shallow_tree": 0.03369740000925958,
+      "landmark_1nn": 0.04590149992145598,
+      "landmark_naive_bayes": 0.03175600012764335,
+      "landmark_lda": 0.03386180009692907
+    },
+    "failures": {},
+    "task_seconds": 2.8577860000077635
+  },
+  {
+    "task_id": 146024,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 1.0973814001772553,
+    "model_seconds": {
+      "landmark_decision_stump": 0.1944128000177443,
+      "landmark_shallow_tree": 0.19357379991561174,
+      "landmark_1nn": 0.20449610007926822,
+      "landmark_naive_bayes": 0.17869669990614057,
+      "landmark_lda": 0.19925080006942153
+    },
+    "failures": {},
+    "task_seconds": 3.6502925001550466
+  },
+  {
+    "task_id": 146047,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.7644275999628007,
+    "model_seconds": {
+      "landmark_decision_stump": 0.10807919991202652,
+      "landmark_shallow_tree": 0.12904029991477728,
+      "landmark_1nn": 0.15309950010851026,
+      "landmark_naive_bayes": 0.10598089988343418,
+      "landmark_lda": 0.20244739996269345
+    },
+    "failures": {},
+    "task_seconds": 22.97867179987952
+  },
+  {
+    "task_id": 146063,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.07949399994686246,
+    "model_seconds": {
+      "landmark_decision_stump": 0.016177000012248755,
+      "landmark_shallow_tree": 0.015198899898678064,
+      "landmark_1nn": 0.017205999931320548,
+      "landmark_naive_bayes": 0.014907200122252107,
+      "landmark_lda": 0.015384200029075146
+    },
+    "failures": {},
+    "task_seconds": 2.4705668000970036
+  },
+  {
+    "task_id": 146065,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.24799950001761317,
+    "model_seconds": {
+      "landmark_decision_stump": 0.046988199930638075,
+      "landmark_shallow_tree": 0.046273799845948815,
+      "landmark_1nn": 0.059445900144055486,
+      "landmark_naive_bayes": 0.04032199992798269,
+      "landmark_lda": 0.03725130017846823
+    },
+    "failures": {},
+    "task_seconds": 2.6627104999497533
+  },
+  {
+    "task_id": 146195,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 1.76161630009301,
+    "model_seconds": {
+      "landmark_decision_stump": 0.18797530001029372,
+      "landmark_shallow_tree": 0.18592360010370612,
+      "landmark_1nn": 0.3185781000647694,
+      "landmark_naive_bayes": 0.3323703999631107,
+      "landmark_lda": 0.6274917998816818
+    },
+    "failures": {},
+    "task_seconds": 4.399959299946204
+  },
+  {
+    "task_id": 146210,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.23254829994402826,
+    "model_seconds": {
+      "landmark_decision_stump": 0.04879449983127415,
+      "landmark_shallow_tree": 0.04894810006953776,
+      "landmark_1nn": 0.0582995000295341,
+      "landmark_naive_bayes": 0.03134429990313947,
+      "landmark_lda": 0.025850600097328424
+    },
+    "failures": {},
+    "task_seconds": 2.785537000047043
+  },
+  {
+    "task_id": 146212,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.19400270003825426,
+    "model_seconds": {
+      "landmark_decision_stump": 0.031660899985581636,
+      "landmark_shallow_tree": 0.033393000019714236,
+      "landmark_1nn": 0.059761099983006716,
+      "landmark_naive_bayes": 0.032491100020706654,
+      "landmark_lda": 0.03323530009947717
+    },
+    "failures": {},
+    "task_seconds": 3.0177881000563502
+  },
+  {
+    "task_id": 146606,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.215998699888587,
+    "model_seconds": {
+      "landmark_decision_stump": 0.02537079993635416,
+      "landmark_shallow_tree": 0.03256920003332198,
+      "landmark_1nn": 0.07378910016268492,
+      "landmark_naive_bayes": 0.03795440006069839,
+      "landmark_lda": 0.04340319987386465
+    },
+    "failures": {},
+    "task_seconds": 7.524241999955848
+  },
+  {
+    "task_id": 146607,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 9.278180800145492,
+    "model_seconds": {
+      "landmark_decision_stump": 0.5698708998970687,
+      "landmark_shallow_tree": 0.5788921001367271,
+      "landmark_1nn": 0.5733369998633862,
+      "landmark_naive_bayes": 0.5729941001627594,
+      "landmark_lda": 6.7178624998778105
+    },
+    "failures": {},
+    "task_seconds": 11.950227900175378
+  },
+  {
+    "task_id": 146800,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.401126200100407,
+    "model_seconds": {
+      "landmark_decision_stump": 0.03178149997256696,
+      "landmark_shallow_tree": 0.07467509992420673,
+      "landmark_1nn": 0.07175620016641915,
+      "landmark_naive_bayes": 0.0489223999902606,
+      "landmark_lda": 0.173089399933815
+    },
+    "failures": {},
+    "task_seconds": 3.61173849995248
+  },
+  {
+    "task_id": 146817,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.201127499807626,
+    "model_seconds": {
+      "landmark_decision_stump": 0.02296090009622276,
+      "landmark_shallow_tree": 0.027980899903923273,
+      "landmark_1nn": 0.06754820002242923,
+      "landmark_naive_bayes": 0.03892159997485578,
+      "landmark_lda": 0.04286550008691847
+    },
+    "failures": {},
+    "task_seconds": 2.897426600102335
+  },
+  {
+    "task_id": 146819,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.16663610003888607,
+    "model_seconds": {
+      "landmark_decision_stump": 0.031047699972987175,
+      "landmark_shallow_tree": 0.030930599896237254,
+      "landmark_1nn": 0.04592969990335405,
+      "landmark_naive_bayes": 0.02859469992108643,
+      "landmark_lda": 0.029005999909713864
+    },
+    "failures": {},
+    "task_seconds": 2.333153899991885
+  },
+  {
+    "task_id": 146820,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.09367099986411631,
+    "model_seconds": {
+      "landmark_decision_stump": 0.018004899844527245,
+      "landmark_shallow_tree": 0.018848999869078398,
+      "landmark_1nn": 0.022993799997493625,
+      "landmark_naive_bayes": 0.01619519991800189,
+      "landmark_lda": 0.016625500051304698
+    },
+    "failures": {},
+    "task_seconds": 2.6319120000116527
+  },
+  {
+    "task_id": 146821,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.3517049001529813,
+    "model_seconds": {
+      "landmark_decision_stump": 0.06026820000261068,
+      "landmark_shallow_tree": 0.061620499938726425,
+      "landmark_1nn": 0.08285479992628098,
+      "landmark_naive_bayes": 0.060565700056031346,
+      "landmark_lda": 0.0628297000657767
+    },
+    "failures": {},
+    "task_seconds": 2.6729631000198424
+  },
+  {
+    "task_id": 146822,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.2165206999052316,
+    "model_seconds": {
+      "landmark_decision_stump": 0.035270800115540624,
+      "landmark_shallow_tree": 0.04018010012805462,
+      "landmark_1nn": 0.06857790006324649,
+      "landmark_naive_bayes": 0.034657000098377466,
+      "landmark_lda": 0.036465000128373504
+    },
+    "failures": {},
+    "task_seconds": 2.9374656002037227
+  },
+  {
+    "task_id": 146824,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 3.2679554999340326,
+    "model_seconds": {
+      "landmark_decision_stump": 0.07956250011920929,
+      "landmark_shallow_tree": 0.12112100003287196,
+      "landmark_1nn": 0.15633710008114576,
+      "landmark_naive_bayes": 0.12273009982891381,
+      "landmark_lda": 2.786781799979508
+    },
+    "failures": {},
+    "task_seconds": 5.91923650004901
+  },
+  {
+    "task_id": 146825,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 9.427858300041407,
+    "model_seconds": {
+      "landmark_decision_stump": 0.2692992000374943,
+      "landmark_shallow_tree": 0.40261470014229417,
+      "landmark_1nn": 0.44971920014359057,
+      "landmark_naive_bayes": 0.5330053002107888,
+      "landmark_lda": 7.7666259000543505
+    },
+    "failures": {},
+    "task_seconds": 31.178717099828646
+  },
+  {
+    "task_id": 167119,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.15978330001235008,
+    "model_seconds": {
+      "landmark_decision_stump": 0.029149799840524793,
+      "landmark_shallow_tree": 0.028772099874913692,
+      "landmark_1nn": 0.04050390003249049,
+      "landmark_naive_bayes": 0.028453800128772855,
+      "landmark_lda": 0.029896799940615892
+    },
+    "failures": {},
+    "task_seconds": 2.5281014000065625
+  },
+  {
+    "task_id": 167120,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.19962919992394745,
+    "model_seconds": {
+      "landmark_decision_stump": 0.022967200027778745,
+      "landmark_shallow_tree": 0.028798700077459216,
+      "landmark_1nn": 0.06994639988988638,
+      "landmark_naive_bayes": 0.03533960017375648,
+      "landmark_lda": 0.03972470015287399
+    },
+    "failures": {},
+    "task_seconds": 4.017536300001666
+  },
+  {
+    "task_id": 167121,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 13.961741999955848,
+    "model_seconds": {
+      "landmark_decision_stump": 0.3568200001027435,
+      "landmark_shallow_tree": 0.8486094998661429,
+      "landmark_1nn": 0.6859227998647839,
+      "landmark_naive_bayes": 1.3230771999806166,
+      "landmark_lda": 10.737643500091508
+    },
+    "failures": {},
+    "task_seconds": 38.301502800080925
+  },
+  {
+    "task_id": 167124,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 9.234730300027877,
+    "model_seconds": {
+      "landmark_decision_stump": 2.502484100172296,
+      "landmark_shallow_tree": 3.9096656998153776,
+      "landmark_1nn": 1.3302615999709815,
+      "landmark_naive_bayes": 1.4732416998595,
+      "landmark_lda": 1.3100216165184975e-05
+    },
+    "failures": {
+      "landmark_lda": "Fold 1: MemoryError: estimated 477,690,040 bytes for 3,072 encoded columns exceeds the 268,435,456-byte budget"
+    },
+    "task_seconds": 93.53116609994322
+  },
+  {
+    "task_id": 167125,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 51.84369229990989,
+    "model_seconds": {
+      "landmark_decision_stump": 11.910266499966383,
+      "landmark_shallow_tree": 12.13966799993068,
+      "landmark_1nn": 11.691447100136429,
+      "landmark_naive_bayes": 11.839826899813488,
+      "landmark_lda": 1.940014772117138e-05
+    },
+    "failures": {
+      "landmark_lda": "Fold 1: MemoryError: estimated 481,593,552 bytes for 3,113 encoded columns exceeds the 268,435,456-byte budget"
+    },
+    "task_seconds": 55.94244440016337
+  },
+  {
+    "task_id": 167140,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 11.992441699840128,
+    "model_seconds": {
+      "landmark_decision_stump": 1.3456886000931263,
+      "landmark_shallow_tree": 1.3652149001136422,
+      "landmark_1nn": 1.3806636000517756,
+      "landmark_naive_bayes": 1.3635102999396622,
+      "landmark_lda": 5.777936900034547
+    },
+    "failures": {},
+    "task_seconds": 14.657396800117567
+  },
+  {
+    "task_id": 167141,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.48836069996468723,
+    "model_seconds": {
+      "landmark_decision_stump": 0.07735980022698641,
+      "landmark_shallow_tree": 0.08281749999150634,
+      "landmark_1nn": 0.1130063000600785,
+      "landmark_naive_bayes": 0.0762180001474917,
+      "landmark_lda": 0.12022269982844591
+    },
+    "failures": {},
+    "task_seconds": 3.009514099918306
+  },
+  {
+    "task_id": 167211,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.26070560002699494,
+    "model_seconds": {
+      "landmark_decision_stump": 0.03537960001267493,
+      "landmark_shallow_tree": 0.05140400002710521,
+      "landmark_1nn": 0.08175579993985593,
+      "landmark_naive_bayes": 0.04111270001158118,
+      "landmark_lda": 0.049960299860686064
+    },
+    "failures": {},
+    "task_seconds": 2.666491199983284
+  },
+  {
+    "task_id": 168329,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.479089800035581,
+    "model_seconds": {
+      "landmark_decision_stump": 0.08129550004377961,
+      "landmark_shallow_tree": 0.13062850013375282,
+      "landmark_1nn": 0.09639409999363124,
+      "landmark_naive_bayes": 0.09667459991760552,
+      "landmark_lda": 0.06595820002257824
+    },
+    "failures": {},
+    "task_seconds": 10.931300100171939
+  },
+  {
+    "task_id": 168330,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.3129630000330508,
+    "model_seconds": {
+      "landmark_decision_stump": 0.035737300058826804,
+      "landmark_shallow_tree": 0.052528199972584844,
+      "landmark_1nn": 0.0900944999884814,
+      "landmark_naive_bayes": 0.051284699933603406,
+      "landmark_lda": 0.07976419990882277
+    },
+    "failures": {},
+    "task_seconds": 18.76723869983107
+  },
+  {
+    "task_id": 168331,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 1.9471917999908328,
+    "model_seconds": {
+      "landmark_decision_stump": 0.07526099984534085,
+      "landmark_shallow_tree": 0.1099315001629293,
+      "landmark_1nn": 0.15064020012505352,
+      "landmark_naive_bayes": 0.12132439995184541,
+      "landmark_lda": 1.4855233000125736
+    },
+    "failures": {},
+    "task_seconds": 12.365758399944752
+  },
+  {
+    "task_id": 168332,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.06242859992198646,
+    "model_seconds": {
+      "landmark_decision_stump": 1.1200085282325745e-05,
+      "landmark_shallow_tree": 2.600019797682762e-06,
+      "landmark_1nn": 1.800013706088066e-06,
+      "landmark_naive_bayes": 1.800013706088066e-06,
+      "landmark_lda": 2.700136974453926e-06
+    },
+    "failures": {
+      "landmark_decision_stump": "Fold 1: MemoryError: estimated 345,600,000 bytes for 7,200 encoded columns exceeds the 268,435,456-byte budget",
+      "landmark_shallow_tree": "Fold 1: MemoryError: estimated 345,600,000 bytes for 7,200 encoded columns exceeds the 268,435,456-byte budget",
+      "landmark_1nn": "Fold 1: MemoryError: estimated 352,712,888 bytes for 7,200 encoded columns exceeds the 268,435,456-byte budget",
+      "landmark_naive_bayes": "Fold 1: MemoryError: estimated 347,957,360 bytes for 7,200 encoded columns exceeds the 268,435,456-byte budget",
+      "landmark_lda": "Fold 1: MemoryError: estimated 985,301,944 bytes for 7,200 encoded columns exceeds the 268,435,456-byte budget"
+    },
+    "task_seconds": 51.78129400010221
+  },
+  {
+    "task_id": 168335,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.38662889995612204,
+    "model_seconds": {
+      "landmark_decision_stump": 0.06097549991682172,
+      "landmark_shallow_tree": 0.086966099916026,
+      "landmark_1nn": 0.0867778998799622,
+      "landmark_naive_bayes": 0.047095200046896935,
+      "landmark_lda": 0.09935389994643629
+    },
+    "failures": {},
+    "task_seconds": 24.736232500057667
+  },
+  {
+    "task_id": 168337,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 7.708643099991605,
+    "model_seconds": {
+      "landmark_decision_stump": 1.7938896999694407,
+      "landmark_shallow_tree": 2.600355099886656,
+      "landmark_1nn": 1.712179800029844,
+      "landmark_naive_bayes": 1.5578686001244932,
+      "landmark_lda": 1.4799879863858223e-05
+    },
+    "failures": {
+      "landmark_lda": "Fold 1: MemoryError: estimated 626,761,848 bytes for 4,296 encoded columns exceeds the 268,435,456-byte budget"
+    },
+    "task_seconds": 69.7293550001923
+  },
+  {
+    "task_id": 168338,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 11.286779100075364,
+    "model_seconds": {
+      "landmark_decision_stump": 2.6710134998429567,
+      "landmark_shallow_tree": 3.4688171001616865,
+      "landmark_1nn": 2.649213399970904,
+      "landmark_naive_bayes": 2.4185042998287827,
+      "landmark_lda": 1.390022225677967e-05
+    },
+    "failures": {
+      "landmark_lda": "Fold 1: MemoryError: estimated 626,761,848 bytes for 4,296 encoded columns exceeds the 268,435,456-byte budget"
+    },
+    "task_seconds": 235.60960809979588
+  },
+  {
+    "task_id": 168340,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 2.045099899871275,
+    "model_seconds": {
+      "landmark_decision_stump": 0.16464479989372194,
+      "landmark_shallow_tree": 0.17024499992839992,
+      "landmark_1nn": 0.19180239993147552,
+      "landmark_naive_bayes": 0.1739401000086218,
+      "landmark_lda": 1.2654343000613153
+    },
+    "failures": {},
+    "task_seconds": 8.01324770017527
+  },
+  {
+    "task_id": 168868,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.6263305998872966,
+    "model_seconds": {
+      "landmark_decision_stump": 0.07557479990646243,
+      "landmark_shallow_tree": 0.10971619980409741,
+      "landmark_1nn": 0.10027700010687113,
+      "landmark_naive_bayes": 0.06288330000825226,
+      "landmark_lda": 0.2736031000968069
+    },
+    "failures": {},
+    "task_seconds": 21.677164199994877
+  },
+  {
+    "task_id": 168908,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 3.672582100145519,
+    "model_seconds": {
+      "landmark_decision_stump": 0.85967249982059,
+      "landmark_shallow_tree": 1.2721955000888556,
+      "landmark_1nn": 0.7475419999100268,
+      "landmark_naive_bayes": 0.687698399880901,
+      "landmark_lda": 1.3299984857439995e-05
+    },
+    "failures": {
+      "landmark_lda": "Fold 1: MemoryError: estimated 301,452,336 bytes for 1,645 encoded columns exceeds the 268,435,456-byte budget"
+    },
+    "task_seconds": 13.299935600021854
+  },
+  {
+    "task_id": 168909,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 3.986530900001526,
+    "model_seconds": {
+      "landmark_decision_stump": 0.9196543998550624,
+      "landmark_shallow_tree": 1.6158249001018703,
+      "landmark_1nn": 0.722767700208351,
+      "landmark_naive_bayes": 0.713327300036326,
+      "landmark_lda": 1.3699987903237343e-05
+    },
+    "failures": {
+      "landmark_lda": "Fold 1: MemoryError: estimated 345,335,064 bytes for 2,000 encoded columns exceeds the 268,435,456-byte budget"
+    },
+    "task_seconds": 92.8662940999493
+  },
+  {
+    "task_id": 168910,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 2.497687299968675,
+    "model_seconds": {
+      "landmark_decision_stump": 0.2258516000583768,
+      "landmark_shallow_tree": 0.23022060003131628,
+      "landmark_1nn": 0.30789180006831884,
+      "landmark_naive_bayes": 0.2899109998252243,
+      "landmark_lda": 1.4371523999143392
+    },
+    "failures": {},
+    "task_seconds": 5.9917097999714315
+  },
+  {
+    "task_id": 168911,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 4.081043399870396,
+    "model_seconds": {
+      "landmark_decision_stump": 0.5662245000712574,
+      "landmark_shallow_tree": 0.5898998999036849,
+      "landmark_1nn": 0.6093377999495715,
+      "landmark_naive_bayes": 0.5783053999766707,
+      "landmark_lda": 1.3964966998901218
+    },
+    "failures": {},
+    "task_seconds": 7.499337499961257
+  },
+  {
+    "task_id": 168912,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.1428931001573801,
+    "model_seconds": {
+      "landmark_decision_stump": 0.022803599946200848,
+      "landmark_shallow_tree": 0.027477800147607923,
+      "landmark_1nn": 0.05022260011173785,
+      "landmark_naive_bayes": 0.018918100045993924,
+      "landmark_lda": 0.022306500002741814
+    },
+    "failures": {},
+    "task_seconds": 4.103898399975151
+  },
+  {
+    "task_id": 189354,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 1.0899626999162138,
+    "model_seconds": {
+      "landmark_decision_stump": 0.05935050011612475,
+      "landmark_shallow_tree": 0.061038600048050284,
+      "landmark_1nn": 0.0846830999944359,
+      "landmark_naive_bayes": 0.0682695999275893,
+      "landmark_lda": 0.7965547000057995
+    },
+    "failures": {},
+    "task_seconds": 11.31540449988097
+  },
+  {
+    "task_id": 189355,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.5895946000237018,
+    "model_seconds": {
+      "landmark_decision_stump": 0.09495160006918013,
+      "landmark_shallow_tree": 0.21749319997616112,
+      "landmark_1nn": 0.05809369985945523,
+      "landmark_naive_bayes": 0.10410029999911785,
+      "landmark_lda": 0.0947879001032561
+    },
+    "failures": {},
+    "task_seconds": 37.49437199998647
+  },
+  {
+    "task_id": 189356,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.225518099963665,
+    "model_seconds": {
+      "landmark_decision_stump": 9.400071576237679e-06,
+      "landmark_shallow_tree": 3.0999071896076202e-06,
+      "landmark_1nn": 1.600012183189392e-06,
+      "landmark_naive_bayes": 1.600012183189392e-06,
+      "landmark_lda": 3.200024366378784e-06
+    },
+    "failures": {
+      "landmark_decision_stump": "Fold 1: MemoryError: estimated 937,584,000 bytes for 19,533 encoded columns exceeds the 268,435,456-byte budget",
+      "landmark_shallow_tree": "Fold 1: MemoryError: estimated 937,584,000 bytes for 19,533 encoded columns exceeds the 268,435,456-byte budget",
+      "landmark_1nn": "Fold 1: MemoryError: estimated 944,696,888 bytes for 19,533 encoded columns exceeds the 268,435,456-byte budget",
+      "landmark_naive_bayes": "Fold 1: MemoryError: estimated 938,844,784 bytes for 19,533 encoded columns exceeds the 268,435,456-byte budget",
+      "landmark_lda": "Fold 1: MemoryError: estimated 2,496,524,592 bytes for 19,533 encoded columns exceeds the 268,435,456-byte budget"
+    },
+    "task_seconds": 162.2498862000648
+  },
+  {
+    "task_id": 190408,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.047260499792173505,
+    "model_seconds": {
+      "landmark_decision_stump": 1.4399876818060875e-05,
+      "landmark_shallow_tree": 4.600035026669502e-06,
+      "landmark_1nn": 3.2999087125062943e-06,
+      "landmark_naive_bayes": 3.8000289350748062e-06,
+      "landmark_lda": 4.400033503770828e-06
+    },
+    "failures": {
+      "landmark_decision_stump": "Fold 1: MemoryError: estimated 306,192,000 bytes for 6,379 encoded columns exceeds the 268,435,456-byte budget",
+      "landmark_shallow_tree": "Fold 1: MemoryError: estimated 306,192,000 bytes for 6,379 encoded columns exceeds the 268,435,456-byte budget",
+      "landmark_1nn": "Fold 1: MemoryError: estimated 313,304,888 bytes for 6,379 encoded columns exceeds the 268,435,456-byte budget",
+      "landmark_naive_bayes": "Fold 1: MemoryError: estimated 306,610,928 bytes for 6,379 encoded columns exceeds the 268,435,456-byte budget",
+      "landmark_lda": "Fold 1: MemoryError: estimated 882,370,944 bytes for 6,379 encoded columns exceeds the 268,435,456-byte budget"
+    },
+    "task_seconds": 10.187804399989545
+  },
+  {
+    "task_id": 190410,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 5.9155303000006825,
+    "model_seconds": {
+      "landmark_decision_stump": 0.26566289993934333,
+      "landmark_shallow_tree": 0.42600239999592304,
+      "landmark_1nn": 0.25709339999593794,
+      "landmark_naive_bayes": 0.19647800014354289,
+      "landmark_lda": 4.7646982001606375
+    },
+    "failures": {},
+    "task_seconds": 16.92915670014918
+  },
+  {
+    "task_id": 360948,
+    "split_id": "holdout_0",
+    "elapsed_seconds": 0.00010169995948672295,
+    "model_seconds": {
+      "landmark_decision_stump": 0.0,
+      "landmark_shallow_tree": 0.0,
+      "landmark_1nn": 0.0,
+      "landmark_naive_bayes": 0.0,
+      "landmark_lda": 0.0
+    },
+    "failures": {
+      "landmark_decision_stump": "Three-fold landmarking requires at least 3 rows per class; the smallest class has 2",
+      "landmark_shallow_tree": "Three-fold landmarking requires at least 3 rows per class; the smallest class has 2",
+      "landmark_1nn": "Three-fold landmarking requires at least 3 rows per class; the smallest class has 2",
+      "landmark_naive_bayes": "Three-fold landmarking requires at least 3 rows per class; the smallest class has 2",
+      "landmark_lda": "Three-fold landmarking requires at least 3 rows per class; the smallest class has 2"
+    },
+    "task_seconds": 2.496189499972388
+  }
+]

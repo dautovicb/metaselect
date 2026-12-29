@@ -46,6 +46,40 @@ XGBRegressor with mutual information achieved the lowest family-weighted regret 
 
 See the [experiment report](results/supervised/README.md) for the method and uncertainty estimates. To recalculate the six features from OpenML and update the comparison, run `python -m src.meta_evaluation.supervised --extract`.
 
+## Extract landmark features
+
+Run from the project root. The first run may download datasets from OpenML. The command reuses `data/cache/openml` by default. Pass `--cache-dir PATH` to use an existing cache elsewhere.
+
+```sh
+python -m src.landmark_features
+```
+
+The extractor verifies each outer split against `data/splits.csv` and uses only the original training rows. It scores depth-one and depth-three decision trees (seed 42), one-nearest neighbor, Gaussian Naive Bayes, and linear discriminant analysis (default SVD solver). Each feature is the mean validation macro-F1 across three shared, shuffled stratified folds with seed 42. Imputation and encoding are fitted inside each fold, and only 1-NN scales numeric predictors.
+
+The sample uses at most 2,000 rows. Above that cap, the sampler reserves three rows per class, then allocates the remaining slots proportionally to the remaining class sizes. This can give rare classes more representation than strictly proportional sampling. If the sample cannot include every class with at least three examples, all five scores are left blank. If a model fails one fold or exceeds the memory budget, its score is left blank and the other models can finish.
+
+The command writes features to `data/landmark_features.csv` and timings and failure reasons to `data/landmark_diagnostics.json`. Rerun the same command to resume from `data/cache/landmark_checkpoint.json`. A blank score in the CSV belongs to a processed split. Splits that have yet to be processed have no row. Keep the checkpoint when moving or resuming a run, and run one extractor at a time.
+
+```sh
+python -m src.landmark_features --retry-failed
+```
+
+This retries tasks with any missing landmark scores. If a retry fails for a previously successful model, the extractor keeps its earlier score and records the new error under `retained_after_retry`. Timings describe the latest attempt. Use `--max-memory-bytes` to adjust the estimated per-model, per-fold dense allocation limit, which defaults to 256 MiB.
+
+The optional landmark step in the [Colab notebook](notebooks/benchmark.ipynb) uses the Drive-backed OpenML cache and saves the features, diagnostics, and checkpoint under `metaselect-results/landmarking/<commit>/`. Resume using the same commit and Drive folder.
+
+After extraction completes, compare XGBRegressor and regret-weighted pairwise random forests with and without landmark features using the published scores and family folds:
+
+```sh
+python -m src.meta_evaluation.landmarking
+```
+
+The offline command requires a feature row for every published split, including splits with blank landmark scores. At least one complete benchmark task must have a finite landmark score. The command writes family-weighted metrics, a paired regret interval, recommendation counts and unique-win recall, and per-split results to `results/landmarking/`.
+
+Both comparisons use the existing model settings. XGBRegressor uses 100 trees, depth 3, learning rate 0.05, the histogram tree method, squared-error objective, seed 42, and one job. Each pairwise forest uses 100 trees, depth 3, and seed 42, with decisive training examples weighted by the absolute macro-F1 difference between the two candidates.
+
+The five landmark features improved top-3 and NDCG for both recommenders and recovered no additional unique KNN or Logistic Regression wins. Both paired 95% regret intervals include zero. See the [landmarking report](results/landmarking/README.md) for the results, extraction costs, and limitations.
+
 ## Feature importance and ablation
 
 Run `python -m src.meta_evaluation.ablation` to see which features the recommenders rely on. The experiment shuffles each feature on held-out tasks, then retrains without it. It repeats both checks for related features together. See the [findings and confidence intervals](results/ablation/README.md) or [all comparisons](results/ablation/summary.csv).
