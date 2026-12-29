@@ -1,0 +1,3 @@
+method,baseline,variant,regret_saved,ci_low,ci_high
+xgb_regressor,information,information_landmarks,-0.0035789719147343688,-0.009779126191950732,0.0010521241121639136
+weighted_pairwise_rf,information,information_landmarks,0.0007500917376563036,-0.0008818109065135752,0.0030185600536637835
