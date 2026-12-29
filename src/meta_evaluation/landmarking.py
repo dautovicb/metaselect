@@ -2,6 +2,7 @@
 
 from io import BytesIO
 
+import numpy as np
 import pandas as pd
 
 from ..benchmark import ALGORITHMS, ROOT
@@ -43,6 +44,8 @@ def compare(plan, table, *, n_folds=5, expected_coverage=(160, 137)):
     coverage = eligible.task_id.nunique(), eligible[GROUP].nunique()
     if coverage != expected_coverage:
         raise ValueError(f"Expected {expected_coverage} eligible tasks and families, found {coverage}")
+    if not np.isfinite(complete[LANDMARK_COLUMNS].to_numpy(dtype=float)).any():
+        raise ValueError("No finite landmark scores on complete benchmark tasks")
 
     scores = complete.pivot(index=SPLIT, columns="algorithm", values="macro_f1")[list(ALGORITHMS)]
     tasks = complete.drop_duplicates(SPLIT).set_index(SPLIT, drop=False).loc[scores.index]

@@ -144,6 +144,14 @@ def test_lda_workspace_can_exceed_budget_when_other_models_fit():
     assert "MemoryError" in diagnostics["failures"]["landmark_lda"]
 
 
+def test_constant_predictors_leave_undefined_naive_bayes_score_missing():
+    X = pd.DataFrame({"constant": [1] * 12})
+    features, diagnostics = extract_landmark_features(X, pd.Series([0, 1] * 6))
+    assert np.isnan(features["landmark_naive_bayes"])
+    assert "FloatingPointError" in diagnostics["failures"]["landmark_naive_bayes"]
+    assert np.isfinite(features[STUMP])
+
+
 def test_one_model_failure_discards_its_partial_score(monkeypatch):
     X = pd.DataFrame({"x": [0, 10, 1, 11, 2, 12] * 2, "z": [1, 2, 3] * 4})
     y = pd.Series([0, 1] * 6)
@@ -245,6 +253,40 @@ def test_benchmark_rejects_split_checksum_mismatch(collection, monkeypatch, save
     diagnostics = json.loads((collection / "landmark_diagnostics.json").read_text())
     assert "checksum mismatch" in diagnostics[0]["failures"][STUMP]
     assert diagnostics[1]["failures"] == {}
+
+
+def test_retry_keeps_successful_scores_through_preparation_and_model_failures(collection, monkeypatch):
+    def extract(*args):
+        scores = dict.fromkeys(LANDMARK_COLUMNS, 0.75)
+        scores[STUMP] = np.nan
+        return scores, {"failures": {STUMP: "fit failed"}}
+
+    def offline(*args):
+        raise ConnectionError("offline")
+
+    def recover(*args):
+        scores = dict.fromkeys(LANDMARK_COLUMNS, 0.5)
+        scores["landmark_lda"] = np.nan
+        return scores, {"failures": {"landmark_lda": "memory limit"}}
+
+    args = (collection, collection / "cache")
+    monkeypatch.setattr(landmark_features, "_extract_task", extract)
+    assert landmark_features.benchmark_features(*args) == (3, 3)
+    monkeypatch.setattr(landmark_features, "_extract_task", offline)
+    assert landmark_features.benchmark_features(*args, retry_failed=True) == (3, 3)
+    features = pd.read_csv(collection / "landmark_features.csv")
+    assert features[STUMP].isna().all()
+    assert features[LANDMARK_COLUMNS[1:]].eq(0.75).all().all()
+
+    monkeypatch.setattr(landmark_features, "_extract_task", recover)
+    assert landmark_features.benchmark_features(*args, retry_failed=True) == (3, 0)
+    features = pd.read_csv(collection / "landmark_features.csv")
+    assert features[STUMP].eq(0.5).all()
+    assert features["landmark_lda"].eq(0.75).all()
+    diagnostics = json.loads((collection / "landmark_diagnostics.json").read_text())
+    for entry in diagnostics:
+        assert entry["failures"] == {}
+        assert entry["retained_after_retry"] == {"landmark_lda": "memory limit"}
 
 
 def test_benchmark_resume_and_retry_replace_rows(collection, monkeypatch):

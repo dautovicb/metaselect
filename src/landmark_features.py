@@ -93,8 +93,11 @@ def _fold_score(name, estimator, X, labels, fit, validation, classes, categorica
         preprocessing(X_fit, categorical_columns, scale=name == "landmark_1nn"),
         estimator(),
     )
-    model.fit(X_fit, labels[fit])
-    predicted = model.predict(X.iloc[validation])
+    # GaussianNB can otherwise take argmax over NaN likelihoods on constant data.
+    errors = dict(divide="raise", invalid="raise", over="raise") if name == "landmark_naive_bayes" else {}
+    with np.errstate(**errors):
+        model.fit(X_fit, labels[fit])
+        predicted = model.predict(X.iloc[validation])
     return f1_score(labels[validation], predicted, labels=classes,
                     average="macro", zero_division=0)
 
@@ -252,6 +255,14 @@ def benchmark_features(directory, cache, *, retry_failed=False, max_memory_bytes
             diagnostics = dict(model_seconds=dict.fromkeys(LANDMARK_COLUMNS, 0.0),
                                failures=dict.fromkeys(LANDMARK_COLUMNS, reason))
         diagnostics["task_seconds"] = perf_counter() - start
+        if previous is not None:
+            retained = {}
+            for name, score in previous["features"].items():
+                if score is not None and not np.isfinite(features[name]):
+                    features[name] = score
+                    retained[name] = diagnostics["failures"].pop(name)
+            if retained:
+                diagnostics["retained_after_retry"] = retained
         records[key] = dict(task_id=key[0], split_id=key[1], split_sha256=expected,
                             features={name: float(value) if np.isfinite(value) else None
                                       for name, value in features.items()},

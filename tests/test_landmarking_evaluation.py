@@ -106,9 +106,18 @@ def test_paired_comparison_uses_fold_local_imputation_and_fixed_eligibility(expe
         assert [paired.ci_low, paired.ci_high] == pytest.approx(np.percentile(draws, [2.5, 97.5]))
 
 
+@pytest.mark.parametrize("missing", [np.nan, np.inf])
+def test_rejects_landmarks_unavailable_on_complete_tasks(experiment, missing):
+    plan, table, information, landmarks = experiment
+    landmarks.loc[landmarks.task_id != 7, LANDMARK_COLUMNS] = missing
+    joined = join_features(plan, table, information, landmarks)
+    with pytest.raises(ValueError, match="No finite landmark scores"):
+        compare(plan, joined, expected_coverage=(6, 5))
+
+
 def test_weighted_pairwise_baseline_reproduces_published_comparison():
     plan = pd.read_csv(ROOT / "results/baseline/folds.csv")
-    landmarks = plan[SPLIT].assign(**dict.fromkeys(LANDMARK_COLUMNS, np.nan))
+    landmarks = pd.read_csv(DATA_DIR / "landmark_features.csv")
     table = join_features(plan, _load_benchmark(DATA_DIR).drop(columns="batch_id"),
                           pd.read_csv(DATA_DIR / "supervised_features.csv"), landmarks)
     reports = compare(plan, table)

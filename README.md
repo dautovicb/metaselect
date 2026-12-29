@@ -64,7 +64,7 @@ The command writes features to `data/landmark_features.csv` and timings and fail
 python -m src.landmark_features --retry-failed
 ```
 
-This retries tasks with any missing landmark scores and replaces their rows. Use `--max-memory-bytes` to adjust the estimated per-model, per-fold dense allocation limit, which defaults to 256 MiB.
+This retries tasks with any missing landmark scores. If a retry fails for a previously successful model, the extractor keeps its earlier score and records the new error under `retained_after_retry`. Timings describe the latest attempt. Use `--max-memory-bytes` to adjust the estimated per-model, per-fold dense allocation limit, which defaults to 256 MiB.
 
 The optional landmark step in the [Colab notebook](notebooks/benchmark.ipynb) uses the Drive-backed OpenML cache and saves the features, diagnostics, and checkpoint under `metaselect-results/landmarking/<commit>/`. Resume using the same commit and Drive folder.
 
@@ -74,7 +74,7 @@ After extraction completes, compare XGBRegressor and regret-weighted pairwise ra
 python -m src.meta_evaluation.landmarking
 ```
 
-The offline command requires a feature row for every published split, including splits with blank landmark scores. It writes family-weighted metrics, a paired regret interval, recommendation counts and unique-win recall, and per-split results to `results/landmarking/`.
+The offline command requires a feature row for every published split, including splits with blank landmark scores. At least one complete benchmark task must have a finite landmark score. The command writes family-weighted metrics, a paired regret interval, recommendation counts and unique-win recall, and per-split results to `results/landmarking/`.
 
 Both comparisons use the existing model settings. XGBRegressor uses 100 trees, depth 3, learning rate 0.05, the histogram tree method, squared-error objective, seed 42, and one job. Each pairwise forest uses 100 trees, depth 3, and seed 42, with decisive training examples weighted by the absolute macro-F1 difference between the two candidates.
 
