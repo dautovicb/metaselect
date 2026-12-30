@@ -129,3 +129,26 @@ def test_upload_may_have_a_column_called_actual():
     assert (name, result["status"]) == ("logistic_regression", "ok")
     assert rows["actual"].tolist() == y.iloc[test].tolist()
     assert "actual (input)" in rows.join(X, suffixes=("", " (input)"))
+
+
+def test_switching_examples_sets_target_and_clears_previous_results(monkeypatch):
+    rank = automl.rank_algorithms
+
+    def rank_without_miniboone(features, history):
+        assert "openml_41150" not in history.dataset_group_id.values
+        return rank(features, history)
+
+    monkeypatch.setattr(automl, "rank_algorithms", rank_without_miniboone)
+    app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30).run()
+    assert app.selectbox[0].value == "survived"
+    app.radio[0].set_value("MiniBooNE").run()
+    assert app.selectbox[0].value == "signal"
+    app.button[1].click().run()
+    assert not app.exception
+    run = app.session_state["run"]
+    assert run["X"].shape == (130064, 50)
+    assert run["features"]["n_classes"] == 2
+    assert len(run["ranking"]) == 5
+    app.radio[0].set_value("Titanic").run()
+    assert not app.exception and app.selectbox[0].value == "survived"
+    assert not app.subheader

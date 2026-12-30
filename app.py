@@ -9,7 +9,10 @@ from src.benchmark import ALGORITHMS, ROOT
 from src.meta_dataset import SPLIT
 from src.meta_evaluation.training_time import time_savings
 
-EXAMPLE = ROOT / "examples/titanic.csv"
+EXAMPLES = {
+    "Titanic": ("titanic.csv", "survived"),
+    "MiniBooNE": ("miniboone.csv.gz", "signal"),
+}
 TIMEOUT = 60
 BLUE, GRAY = "#338ced", "#9c9c9c"
 MODEL_NAMES = {"xgboost": "XGBoost", "knn": "KNN", "logistic_regression": "Logistic regression",
@@ -55,13 +58,28 @@ def time_chart(data, detail):
 
 # ---------- upload page ----------
 
+def duration(seconds):
+    if seconds < 60:
+        return f"{seconds:.3f} s"
+    minutes, remainder = divmod(round(seconds), 60)
+    return f"{minutes} min {remainder:02d} s"
+
+
 def show_times(rows, column, reference, recommended):
     estimated = column == "estimated_fit_seconds"
     label = "Estimated" if estimated else "Measured"
-    baseline, savings = time_savings(rows.set_index("algorithm")[column], reference)
+    seconds = rows.set_index("algorithm")[column]
+    baseline, savings = time_savings(seconds, reference)
     against = MODEL_NAMES.get(reference, "all five models in sequence")
     if pd.isna(baseline):
         st.caption(f"{label} comparison unavailable because fit time is missing for the reference.")
+    elif not estimated and reference is None:
+        selected = seconds[recommended]
+        all_fits, one_fit, saved = st.columns(3)
+        all_fits.metric("All five fits", duration(baseline), border=True)
+        one_fit.metric(f"{MODEL_NAMES[recommended]} only", duration(selected), border=True)
+        saved.metric("Fit time saved", duration(baseline - selected),
+                     delta=f"{savings[recommended]:.1f}% less", delta_arrow="off", border=True)
     else:
         delta = savings[recommended]
         if pd.isna(delta) or recommended == reference:
@@ -210,20 +228,24 @@ def show_errors(run, names):
 def upload_page():
     st.title("Upload")
     file = st.file_uploader("CSV file", type="csv")
-    if not file:
-        st.caption("Example: Titanic")
+    if file:
+        source, key, default_target = file, file.file_id, None
+    else:
+        example = st.radio("Example dataset", list(EXAMPLES), horizontal=True)
+        filename, default_target = EXAMPLES[example]
+        source, key = ROOT / "examples" / filename, filename
     try:
-        data = pd.read_csv(file or EXAMPLE)
+        data = pd.read_csv(source) if file else read(source)
     except (ValueError, UnicodeDecodeError) as error:
         st.error(f"Could not read the CSV: {error}")
         return
+    st.caption(f"{len(data):,} rows · {len(data.columns)} columns")
     st.dataframe(data.head(), hide_index=True)
     names = list(data.columns)
 
     # keys include the file so a new upload does not keep the old column choices.
-    key = file.file_id if file else "example"
     target = st.selectbox("Target to predict", names, key=f"target-{key}",
-                          index=len(names) - 1 if file else names.index("survived"))
+                          index=names.index(default_target) if default_target else len(names) - 1)
     inputs = [name for name in names if name != target]
     text = [n for n in inputs if not pd.api.types.is_numeric_dtype(data[n])]
     # a name or ticket column gives almost every row its own category.
@@ -240,6 +262,13 @@ def upload_page():
     # changing any choice makes the old results wrong, so hide them.
     choice = (key, target, ignored, categorical)
     table = recommendation_history()
+    timeout = TIMEOUT
+    if not file and example == "MiniBooNE":
+        # Keep this benchmark family out of all three models for the demo.
+        table = table.loc[table.dataset_group_id != "openml_41150"]
+        timeout = 600
+        st.caption("MiniBooNE is excluded from the recommendation history. Fitting all five models "
+                   "can take several minutes.")
     reference = st.selectbox("Compare training time against", [None, *ALGORITHMS],
                              format_func=lambda name: name or "All five models in sequence")
     with st.container(horizontal=True):
@@ -257,7 +286,7 @@ def upload_page():
         show_ranking(run, table, reference)
         if compare:
             with st.status("Training five models", expanded=True) as status:
-                for name, outcome in automl.train_models(X, y, train, test, categorical, TIMEOUT):
+                for name, outcome in automl.train_models(X, y, train, test, categorical, timeout):
                     outcomes[name] = outcome
                     st.write(f"{name}: {outcome['status']}")
                 status.update(label="Finished", state="complete", expanded=False)

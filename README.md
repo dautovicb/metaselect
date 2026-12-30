@@ -13,7 +13,13 @@ python -m pip install -r requirements.txt
 python -m streamlit run app.py
 ```
 
-Start with the included [Titanic example](examples/titanic.csv) or upload a CSV and choose the column to predict. **Estimate only** ranks the classifiers and estimates their training times without fitting them on your data. **Rank and compare** also trains all five on the same split so you can check the recommendation and compare estimated and measured times.
+Choose [Titanic](examples/titanic.csv) for a quick run or [MiniBooNE](examples/miniboone.csv.gz) to compare training times on 130,064 particle events with 50 features. Both examples work offline. You can also upload a CSV and choose the column to predict.
+
+For the timing demo, select **MiniBooNE**, keep **All five models in sequence** and click **Rank and compare**. The app fits all five classifiers once and shows how much fit time you would have saved by fitting only the top recommendation. The comparison excludes recommendation, prediction and worker startup. This example allows up to ten minutes per classifier and excludes the MiniBooNE family from the models that predict rank, score and time.
+
+MiniBooNE comes from Byron Roe (2010), [UCI Machine Learning Repository](https://doi.org/10.24432/C5QC87), under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). We converted the original text file to compressed CSV, numbered the features and used the header counts to label 36,499 signal events (1) and 93,565 background events (0).
+
+**Estimate only** ranks the classifiers and estimates their training times without fitting them on your data. **Rank and compare** also trains all five on the same split so you can check the recommendation and compare estimated and measured times.
 
 ### Balance performance and training time
 
