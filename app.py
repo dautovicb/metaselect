@@ -328,6 +328,40 @@ def recommender_page():
     with st.expander("Grid search and training diagnostics"):
         tuning_panel()
 
+    with st.expander("Does more training data help?"):
+        family_learning_curves()
+
+
+def family_learning_curves():
+    labels = {key: METRICS[key] for key in ("regret", "top1", "top3")}
+    labels["macro_recall"] = "Macro winner recall (higher is better)"
+    metric = st.selectbox("Learning curve metric", list(labels), format_func=labels.get)
+    data = read(research.RESULTS / "learning_curves/summary.csv").copy()
+    spread = metric + "_sd"
+    data["low"] = data[metric] - data[spread]
+    data["high"] = data[metric] + data[spread]
+    fmt = ".4f" if metric == "regret" else ".1%"
+    base = alt.Chart(data).encode(
+        x=alt.X("percent:Q", title="Available training families used (%)",
+                axis=alt.Axis(values=[10, 20, 40, 60, 80, 100])),
+        color=alt.Color("model:N", title=None, legend=alt.Legend(orient="bottom", columns=1)))
+    band = base.mark_area(opacity=0.1).encode(
+        y=alt.Y("low:Q", scale=alt.Scale(zero=False), title=labels[metric], axis=alt.Axis(format=fmt)),
+        y2="high:Q")
+    line = base.mark_line(point=True).encode(
+        y=alt.Y(metric, type="quantitative", scale=alt.Scale(zero=False), title=labels[metric],
+                axis=alt.Axis(format=fmt)),
+        tooltip=[alt.Tooltip("model:N", title="Model"), alt.Tooltip("percent:Q", title="Training %"),
+                 alt.Tooltip(metric, type="quantitative", title="Mean", format=fmt),
+                 alt.Tooltip(spread, type="quantitative", title="Standard deviation", format=fmt)])
+    st.altair_chart(band + line, width="stretch")
+    st.caption("Each point uses the same 160 held-out tasks across five folds. Shading shows one standard "
+               "deviation across 20 training samples. At 100% every sample uses all eligible training "
+               "families, so the shading disappears. The ranker uses complete tasks only.")
+    if metric == "macro_recall":
+        st.caption("For each classifier, we measure how often it was picked when it won outright, "
+                   "then average across the five classifiers.")
+
 
 def tuning_panel():
     experiments = {"XGBRegressor + MI": "tuning", "XGBRanker + Fisher": "ranker_tuning",

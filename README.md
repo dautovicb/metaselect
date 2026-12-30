@@ -78,6 +78,8 @@ Run `python -m src.meta_evaluation.tuning --ranker --jobs 5` to repeat the grid 
 
 Run `python -m src.meta_evaluation.tuning --fisher --jobs 5` for the [XGBRegressor + Fisher experiment](results/fisher_tuning/README.md). It adds top-three coverage as a tuning objective and compares three-classifier shortlists with Most Frequent using measured fit times.
 
+Run `python -m src.meta_evaluation.learning_curves` to measure how training set size affects the three fixed recommenders. See [the results and sampling protocol](results/learning_curves/README.md) or explore **Recommenders → Does more training data help?**.
+
 ## Extract landmark features
 
 Run from the project root. The first run may download datasets from OpenML. The command reuses `data/cache/openml` by default. Pass `--cache-dir PATH` to use an existing cache elsewhere.
