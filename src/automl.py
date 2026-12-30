@@ -7,20 +7,24 @@ from tempfile import TemporaryDirectory
 import numpy as np
 import pandas as pd
 from sklearn.metrics import accuracy_score, precision_recall_fscore_support
-from xgboost import XGBRegressor
+from xgboost import XGBRanker, XGBRegressor
 
 from .benchmark import ALGORITHMS
 from .benchmark.execution import run_worker
 from .benchmark.memory import check_matrix
 from .datasets.splits import split_dataset
+from .meta_dataset import SPLIT
 from .meta_evaluation import preprocess
+from .meta_evaluation.ranking import RANKER_PARAMETERS
 from .meta_evaluation.metrics import candidate_order
 from .meta_evaluation.regression import PARAMETERS
 from .meta_evaluation.training_time import predict_seconds
 from .meta_features import FEATURE_COLUMNS, extract_meta_features
-from .supervised_features import MI_COLUMNS, extract_supervised_features
+from .supervised_features import FISHER_COLUMNS, MI_COLUMNS, extract_supervised_features
 
 QUALITY_COLUMNS = FEATURE_COLUMNS + MI_COLUMNS
+RANK_COLUMNS = FEATURE_COLUMNS + FISHER_COLUMNS
+UPLOAD_COLUMNS = QUALITY_COLUMNS + FISHER_COLUMNS
 MAX_CLASSES = 50
 
 
@@ -37,21 +41,32 @@ def prepare(data, target, categorical, ignored=()):
     X_train, y_train = X.iloc[train], y.iloc[train]
     features = extract_meta_features(X_train, y_train, categorical_columns=categorical)
     supervised = extract_supervised_features(X_train, y_train, categorical_columns=categorical)
-    features.update({name: supervised[name] for name in MI_COLUMNS})
+    features.update(supervised)
     return X, y, train.tolist(), test.tolist(), features
 
 
+def _predict_candidates(model, rows, new, columns, **fit_options):
+    train, test = preprocess(rows[columns], new[columns])
+    identity = pd.get_dummies(rows.algorithm, dtype=float).reindex(columns=ALGORITHMS, fill_value=0)
+    model.fit(np.column_stack((train, identity)), rows.macro_f1, **fit_options)
+    return model.predict(np.column_stack((test, np.eye(len(ALGORITHMS))))).astype(float)
+
+
 def rank_algorithms(features, table):
-    """Predict macro-F1 and fit time independently, keeping measured partial tasks."""
-    rows = table.loc[table.status.eq("ok") & table.macro_f1.between(0, 1)]
+    """Rank complete queries with Fisher features and estimate card scores using MI."""
+    rows = table.loc[table.status.eq("ok") & table.macro_f1.between(0, 1)].copy()
     new = pd.DataFrame([features] * len(ALGORITHMS))
     new["algorithm"] = ALGORITHMS
-    x_train, x_new = preprocess(rows[QUALITY_COLUMNS], new[QUALITY_COLUMNS])
-    names = pd.get_dummies(rows["algorithm"], dtype=float)[list(ALGORITHMS)]
-    model = XGBRegressor(**PARAMETERS)
-    model.fit(np.column_stack((x_train, names)), rows["macro_f1"])
-    scores = model.predict(np.column_stack((x_new, np.eye(len(ALGORITHMS))))).astype(float)
-    order = candidate_order(scores)
+
+    # Each ranker query must contain all five classifiers in a contiguous block.
+    rows["algorithm"] = pd.Categorical(rows.algorithm, categories=ALGORITHMS, ordered=True)
+    rows = rows.sort_values(SPLIT + ["algorithm"])
+    complete = rows.loc[rows.groupby(SPLIT).algorithm.transform("nunique").eq(len(ALGORITHMS))]
+    groups = complete.groupby(SPLIT, sort=False).size().to_numpy()
+    relevance = _predict_candidates(XGBRanker(**RANKER_PARAMETERS), complete, new, RANK_COLUMNS, group=groups)
+    order = candidate_order(relevance)
+    # Successful fits from incomplete tasks still inform the trade-off and card estimates.
+    scores = _predict_candidates(XGBRegressor(**PARAMETERS), rows, new, QUALITY_COLUMNS)
     seconds = predict_seconds(table, new)
     return pd.DataFrame({"rank": range(1, len(order) + 1), "algorithm": np.array(ALGORITHMS)[order],
                          "predicted_macro_f1": scores[order].clip(0, 1),
@@ -71,8 +86,8 @@ def recommendations(ranking, tolerance_pp=2.0):
 
 
 def unusual_features(features, table):
-    """List meta-features outside the range the regressor has seen."""
-    return [name for name in QUALITY_COLUMNS
+    """List meta-features outside the range seen in training."""
+    return [name for name in UPLOAD_COLUMNS
             if features[name] < table[name].min() or features[name] > table[name].max()]
 
 

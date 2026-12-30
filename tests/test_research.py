@@ -27,7 +27,7 @@ def test_comparison_includes_unique_methods_and_the_current_model():
 
 def test_recommender_metrics_and_chart_change():
     app = page("recommender")
-    assert [m.value for m in app.metric] == ["0.01690", "47.9%", "80.2%", "0.9907"]
+    assert [m.value for m in app.metric] == ["0.01949", "50.1%", "86.0%", "0.9908"]
     for metric in ("regret", "top1", "top3", "ndcg"):
         app.selectbox[0].select(metric).run()
         assert not app.exception
@@ -38,7 +38,8 @@ def test_recommender_metrics_and_chart_change():
 def test_dataset_predictions_match_saved_choices_and_keep_incomplete_tasks():
     app = page("dataset")
     rows = app.dataframe[0].value
-    assert len(rows) == 5 and rows.predicted_macro_f1.is_monotonic_decreasing
+    assert rows["rank"].tolist() == [1, 2, 3, 4, 5]
+    assert "predicted_macro_f1" not in rows
     assert rows.predicted_seconds.gt(0).all()
     picks = app.dataframe[1].value.set_index("method")
     assert picks.loc[research.CURRENT, "recommendation"] == rows.algorithm.iloc[0]

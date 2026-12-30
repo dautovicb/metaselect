@@ -1,14 +1,16 @@
 """Benchmark views for the dashboard's research pages."""
 import pandas as pd
 
-from .automl import QUALITY_COLUMNS
+from .automl import QUALITY_COLUMNS, RANK_COLUMNS
 from .benchmark import ALGORITHMS, ROOT
-from .meta_dataset import SPLIT
+from .meta_dataset import DATA_DIR, SPLIT
 from .meta_evaluation.folds import PAIR
+from .meta_evaluation.ranking import evaluate_ranking
 from .meta_evaluation.regression import evaluate_regression
 
 RESULTS = ROOT / "results"
-CURRENT = "XGBRegressor + MI"
+CURRENT = "XGBRanker + Fisher"
+SCORER = "XGBRegressor + MI"
 METHODS = {
     "most_frequent": "Most frequent winner", "single_best": "Single best",
     "random_forest": "Random forest classifier", "xgb_ranker": "XGBRanker",
@@ -21,11 +23,23 @@ FEATURES = {"baseline": "", "information": " + MI", "fisher": " + Fisher",
 
 def method_name(method, variant="baseline"):
     if method == "regressor_information":
-        return CURRENT
+        return SCORER
     if method.startswith(("weighted_", "unweighted_")) and method != "weighted_pairwise_rf":
         weighting, variant = method.split("_")
         return weighting.capitalize() + " pairwise RF" + FEATURES[variant]
     return METHODS[method] + FEATURES[variant]
+
+
+def recommendation_history():
+    table = pd.read_csv(DATA_DIR / "meta_dataset.csv")
+    supervised = pd.read_csv(DATA_DIR / "supervised_features.csv")
+    return table.merge(supervised, on=SPLIT, how="left", validate="many_to_one")
+
+
+def held_out_ranking(table):
+    plan = pd.read_csv(RESULTS / "baseline/folds.csv")
+    return evaluate_ranking(plan, table.drop(columns="batch_id"), feature_columns=RANK_COLUMNS,
+                            include_incomplete=True)
 
 
 def experiments(filename):
@@ -33,7 +47,10 @@ def experiments(filename):
     frames = []
     for experiment in ("baseline", "supervised", "pairwise", "landmarking"):
         if experiment == "supervised" and filename == "per_split":
-            continue  # This experiment publishes aggregate metrics only.
+            # The supervised experiment publishes aggregates only.
+            _, metrics = held_out_ranking(recommendation_history())
+            frames.append(metrics.assign(method=CURRENT))
+            continue
         rows = pd.read_csv(RESULTS / experiment / f"{filename}.csv")
         if experiment == "baseline" and filename == "summary":
             rows = rows.loc[rows.weighting.eq("group_macro")].copy()
@@ -45,12 +62,14 @@ def experiments(filename):
 
 
 def benchmark_predictions(table):
-    """Reproduce Upload's score model with each test family excluded from training."""
+    """Reproduce Upload's ranking and score models with each test family excluded from training."""
     plan = pd.read_csv(RESULTS / "baseline/folds.csv")
+    ranks, _ = held_out_ranking(table)
     scores, _ = evaluate_regression(plan, table.drop(columns="batch_id"), feature_columns=QUALITY_COLUMNS)
     scores["predicted_macro_f1"] = scores.predicted_macro_f1.clip(0, 1)
     times = pd.read_csv(RESULTS / "training_time/predictions.csv")
-    return (table.merge(scores[PAIR + ["fold", "rank", "predicted_macro_f1"]], on=PAIR, validate="one_to_one")
+    return (table.merge(ranks[PAIR + ["fold", "rank"]], on=PAIR, validate="one_to_one")
+            .merge(scores[PAIR + ["fold", "predicted_macro_f1"]], on=PAIR + ["fold"], validate="one_to_one")
             .merge(times[PAIR + ["fold", "predicted_seconds"]], on=PAIR + ["fold"],
                    how="left", validate="one_to_one"))
 
