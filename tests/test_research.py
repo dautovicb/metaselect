@@ -66,9 +66,9 @@ def test_tuning_diagnostics():
         app.selectbox[2].select(label).run()
         assert not app.exception
     app.radio[0].set_value("Grid scores").run()
-    assert not app.exception and len(app.get("vega_lite_chart")) == 3
+    assert not app.exception and len(app.get("vega_lite_chart")) == 4
     app.radio[0].set_value("Winner recall").run()
-    assert not app.exception and len(app.get("vega_lite_chart")) == 2
+    assert not app.exception and len(app.get("vega_lite_chart")) == 3
 
 
 def test_ranker_diagnostics_show_rank_metrics_and_winner_counts():
@@ -93,3 +93,12 @@ def test_fisher_shortlists_and_top_three_diagnostics():
     app.radio[0].set_value("Shortlists").run()
     assert not app.exception
     assert len(app.dataframe[1].value) == 7 and len(app.dataframe[2].value) == 35
+
+
+def test_learning_curves_switch_metrics():
+    app = page("recommender")
+    for metric in ("regret", "top1", "top3", "macro_recall"):
+        app.selectbox[-1].select(metric).run()
+        assert not app.exception
+        spec = json.loads(app.get("vega_lite_chart")[-1].proto.spec)
+        assert spec["layer"][1]["encoding"]["y"]["field"] == metric
