@@ -1,0 +1,16 @@
+method,algorithm,recommended,unique_wins,recovered,recall
+fixed,logistic_regression,0,24,0,0.0
+fixed,knn,0,14,0,0.0
+fixed,decision_tree,1,9,0,0.0
+fixed,random_forest,86,40,26,0.65
+fixed,xgboost,73,52,33,0.6346153846153846
+rmse,logistic_regression,1,24,0,0.0
+rmse,knn,0,14,0,0.0
+rmse,decision_tree,0,9,0,0.0
+rmse,random_forest,78,40,16,0.4
+rmse,xgboost,81,52,32,0.6153846153846154
+regret,logistic_regression,4,24,0,0.0
+regret,knn,0,14,0,0.0
+regret,decision_tree,2,9,0,0.0
+regret,random_forest,81,40,23,0.575
+regret,xgboost,73,52,33,0.6346153846153846
