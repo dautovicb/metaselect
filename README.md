@@ -70,6 +70,10 @@ XGBRegressor with mutual information achieved the lowest family-weighted regret 
 
 See the [experiment report](results/supervised/README.md) for the method and uncertainty estimates. To recalculate the six features from OpenML and update the comparison, run `python -m src.meta_evaluation.supervised --extract`.
 
+## Tune the recommender
+
+Run `python -m src.meta_evaluation.tuning --jobs 5` to compare the fixed model with 540 configurations using nested family folds. **Recommenders → Grid search and training diagnostics** shows learning curves, heatmaps and winner recall. The [experiment report](results/tuning/README.md) explains why the fixed model remains the default.
+
 ## Extract landmark features
 
 Run from the project root. The first run may download datasets from OpenML. The command reuses `data/cache/openml` by default. Pass `--cache-dir PATH` to use an existing cache elsewhere.

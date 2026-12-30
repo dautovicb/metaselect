@@ -325,6 +325,76 @@ def recommender_page():
              f"(95% paired interval {current.mf_ci_low:.5f} to {current.mf_ci_high:.5f}).")
     st.caption("These exploratory comparisons reuse the same families. Small differences can reflect sampling variation.")
 
+    with st.expander("Grid search and training diagnostics"):
+        tuning_panel()
+
+
+def tuning_panel():
+    directory = research.RESULTS / "tuning"
+    names = {"fixed": "Current settings", "rmse": "Tuned for RMSE", "regret": "Tuned for regret"}
+    results = read(directory / "summary.csv").set_index("method").rename(index=names)
+    st.write("We tested 540 settings inside each training fold. The current settings had the lowest "
+             "held-out regret. Tuning for prediction error slightly improved RMSE.")
+    st.dataframe(results[["rmse", "regret", "top1", "top3", "macro_recall", "worst_regret"]].rename(
+        columns={"rmse": "RMSE", "regret": "Mean regret", "top1": "Top-1", "top3": "Top-3",
+                 "macro_recall": "Macro recall", "worst_regret": "Worst regret"}).rename_axis("Selection"),
+        column_config={name: st.column_config.NumberColumn(format="percent")
+                       for name in ("Top-1", "Top-3", "Macro recall")})
+    view = st.radio("Explore", ["Learning curves", "Grid scores", "Winner recall"], horizontal=True)
+    if view == "Learning curves":
+        data = read(directory / "curves.csv")
+        left, right = st.columns(2)
+        metric = left.selectbox("Measure", ["RMSE", "MAE", "Regret", "Top-1"])
+        fold = right.selectbox("Outer fold", ["Mean of folds", 1, 2, 3, 4, 5])
+        if fold == "Mean of folds":
+            data = data.groupby("round", as_index=False).mean()
+        else:
+            data = data.loc[data.fold == fold]
+        key = metric.lower().replace("-", "")
+        if metric in ("RMSE", "MAE"):
+            data = data.rename(columns={f"train_{key}": "Training", f"heldout_{key}": "Held-out"})
+            series = ["Training", "Held-out"]
+        else:
+            data = data.rename(columns={key: "Held-out"})
+            series = ["Held-out"]
+        points = data.melt(id_vars="round", value_vars=series, var_name="Data", value_name="score")
+        line = alt.Chart(points).mark_line().encode(
+            x=alt.X("round:Q", title="Boosting round"), color=alt.Color("Data:N", title=None),
+            y=alt.Y("score:Q", title=metric, scale=alt.Scale(zero=False)),
+            tooltip=["Data:N", "round:Q", alt.Tooltip("score:Q", title=metric, format=".5f")])
+        marker = alt.Chart(pd.DataFrame({"round": [100]})).mark_rule(color=GRAY, strokeDash=[5, 4]).encode(x="round:Q")
+        st.altair_chart((line + marker).properties(height=300), width="stretch")
+        st.caption("Current settings extended to 500 rounds. The dashed line marks 100 trees. "
+                   "The fold mean weights each fold equally. These curves did not guide tuning.")
+    elif view == "Grid scores":
+        grid = read(directory / "inner_scores.csv")
+        metric = st.selectbox("Inner validation loss", ["regret", "rmse"], format_func=str.upper)
+        for field, title in (("max_depth", "Tree depth"), ("min_child_weight", "Minimum child weight")):
+            cells = grid.groupby([field, "learning_rate" if field == "max_depth" else "reg_lambda"],
+                                 as_index=False)[metric].mean()
+            row = cells.columns[1]
+            base = alt.Chart(cells).encode(
+                x=alt.X(field, type="ordinal", title=title),
+                y=alt.Y(row, type="ordinal", title="Learning rate" if row == "learning_rate" else "L2 penalty"),
+                tooltip=[field, row, metric])
+            heat = base.mark_rect().encode(color=alt.Color(metric, type="quantitative", title=None,
+                                                          scale=alt.Scale(scheme="blues", reverse=True)))
+            labels = base.mark_text().encode(text=alt.Text(metric, type="quantitative", format=".4f"),
+                color=alt.condition(alt.datum[metric] < (cells[metric].min() + cells[metric].max()) / 2,
+                                    alt.value("white"), alt.value("#15283c")))
+            st.altair_chart((heat + labels).properties(height=145), width="stretch")
+        st.caption("Darker cells show lower inner validation loss averaged over other settings and outer folds.")
+        st.dataframe(read(directory / "selected.csv").replace({"method": names}), hide_index=True)
+    else:
+        recall = read(directory / "winner_recall.csv").replace({"method": names, "algorithm": MODEL_NAMES})
+        st.altair_chart(alt.Chart(recall).mark_bar().encode(
+            y=alt.Y("algorithm:N", title=None), yOffset="method:N",
+            x=alt.X("recall:Q", axis=alt.Axis(format=".0%"), title="Share of unique wins recovered"),
+            color=alt.Color("method:N", title=None),
+            tooltip=["algorithm", "method", "unique_wins", "recovered", "recommended"]
+        ).properties(height=320), width="stretch")
+        st.caption("All three configurations missed every unique win by KNN, logistic regression and decision tree.")
+
 
 def filtered(table):
     """Apply one row of size filters to the benchmark table."""

@@ -58,3 +58,14 @@ def test_algorithms_count_ties_picks_and_filtered_failures():
     one = table.loc[table.task_id.eq(3)].assign(macro_f1=0.8, rank=range(1, 6))
     summary = research.algorithm_summary(one)
     assert summary.wins.sum() == 5 and summary.picks.sum() == 1
+
+
+def test_tuning_diagnostics():
+    app = page("recommender")
+    for label in ("MAE", "Regret", "Top-1"):
+        app.selectbox[1].select(label).run()
+        assert not app.exception
+    app.radio[0].set_value("Grid scores").run()
+    assert not app.exception and len(app.get("vega_lite_chart")) == 3
+    app.radio[0].set_value("Winner recall").run()
+    assert not app.exception and len(app.get("vega_lite_chart")) == 2
