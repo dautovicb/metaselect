@@ -61,13 +61,28 @@ def time_chart(data, detail):
 
 # ---------- upload page ----------
 
+def duration(seconds):
+    if seconds < 60:
+        return f"{seconds:.3f} s"
+    minutes, remainder = divmod(round(seconds), 60)
+    return f"{minutes} min {remainder:02d} s"
+
+
 def show_times(rows, column, reference, recommended):
     estimated = column == "estimated_fit_seconds"
     label = "Estimated" if estimated else "Measured"
-    baseline, savings = time_savings(rows.set_index("algorithm")[column], reference)
+    seconds = rows.set_index("algorithm")[column]
+    baseline, savings = time_savings(seconds, reference)
     against = MODEL_NAMES.get(reference, "all five models in sequence")
     if pd.isna(baseline):
         st.caption(f"{label} comparison unavailable because fit time is missing for the reference.")
+    elif not estimated and reference is None:
+        selected = seconds[recommended]
+        all_fits, one_fit, saved = st.columns(3)
+        all_fits.metric("All five fits", duration(baseline), border=True)
+        one_fit.metric(f"{MODEL_NAMES[recommended]} only", duration(selected), border=True)
+        saved.metric("Fit time saved", duration(baseline - selected),
+                     delta=f"{savings[recommended]:.1f}% less", delta_arrow="off", border=True)
     else:
         delta = savings[recommended]
         if pd.isna(delta) or recommended == reference:

@@ -128,3 +128,17 @@ def test_incomplete_run_can_still_compare_successful_fits(monkeypatch):
     comparison = measured.set_index("algorithm")["Training time vs reference"]
     assert comparison["knn"] == "50.0% less"
     assert comparison["xgboost"] == "Unavailable"
+
+
+def test_measured_fit_savings_compare_top_pick_to_all_five():
+    app = AppTest.from_string("""
+import pandas as pd
+from app import ALGORITHMS, show_times
+rows = pd.DataFrame({"algorithm": ALGORITHMS, "fit_seconds": [4, 1, 15, 92, 8]})
+show_times(rows, "fit_seconds", None, "xgboost")
+""", default_timeout=30).run()
+    assert not app.exception
+    assert [(m.label, m.value) for m in app.metric] == [
+        ("All five fits", "2 min 00 s"), ("XGBoost only", "8.000 s"), ("Fit time saved", "1 min 52 s")
+    ]
+    assert app.metric[2].delta == "93.3% less"
