@@ -16,6 +16,7 @@ from .datasets.splits import split_dataset
 from .meta_evaluation import preprocess
 from .meta_evaluation.metrics import candidate_order
 from .meta_evaluation.ranking import RANKER_PARAMETERS
+from .meta_evaluation.training_time import predict_seconds
 from .meta_features import FEATURE_COLUMNS, extract_meta_features
 
 MAX_CLASSES = 50
@@ -49,8 +50,10 @@ def rank_algorithms(features, table):
     model.fit(np.column_stack((x_train, names)), rows["macro_f1"], group=groups)
     scores = model.predict(np.column_stack((x_new, np.eye(len(ALGORITHMS)))))
     order = candidate_order(scores)
+    new["algorithm"] = ALGORITHMS
+    seconds = predict_seconds(table, new)
     return pd.DataFrame({"rank": range(1, len(order) + 1), "algorithm": np.array(ALGORITHMS)[order],
-                         "ranking_score": scores[order]})
+                         "ranking_score": scores[order], "estimated_fit_seconds": seconds[order]})
 
 
 def unusual_features(features, table):

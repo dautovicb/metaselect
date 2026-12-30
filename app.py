@@ -7,6 +7,7 @@ import streamlit as st
 from src import automl
 from src.benchmark import ALGORITHMS, ROOT
 from src.meta_dataset import DATA_DIR
+from src.meta_evaluation.training_time import time_savings
 
 REPORTS = ROOT / "results/baseline"
 EXAMPLE = ROOT / "examples/titanic.csv"
@@ -48,19 +49,58 @@ def time_chart(data, detail):
 
 # ---------- upload page ----------
 
-def show_ranking(run, table):
+def show_times(rows, column, reference, recommended):
+    estimated = column == "estimated_fit_seconds"
+    label = "Estimated" if estimated else "Measured"
+    baseline, savings = time_savings(rows.set_index("algorithm")[column], reference)
+    against = reference or "all five models in sequence"
+    if pd.isna(baseline):
+        st.caption(f"{label} comparison unavailable because fit time is missing for the reference.")
+    else:
+        delta = savings[recommended]
+        if pd.isna(delta) or recommended == reference:
+            st.write(f"{label} reference time for {against} · {baseline:.3f} s")
+        elif abs(delta) < 0.05:
+            st.write(f"**{recommended}** · {label.lower()} training time is about the same "
+                     f"as {against} ({baseline:.3f} s).")
+        else:
+            st.write(f"**{recommended}** · {label.lower()} training time is "
+                     f"**{relative_time(delta)}** than {against} ({baseline:.3f} s).")
+    display = rows.copy()
+    display["Training time vs reference"] = display["algorithm"].map(savings).map(relative_time)
+    st.dataframe(display, hide_index=True, column_config={
+        "estimated_fit_seconds": st.column_config.NumberColumn("Estimated fit (s)", format="%.3f"),
+        "fit_seconds": st.column_config.NumberColumn("Measured fit (s)", format="%.3f"),
+    })
+
+
+def relative_time(percent):
+    if pd.isna(percent):
+        return "Unavailable"
+    if abs(percent) < 0.05:
+        return "About the same"
+    amount = ">99.9" if percent >= 99.95 else f"{abs(percent):,.1f}"
+    return f"{amount}% {'less' if percent > 0 else 'more'}"
+
+
+def show_ranking(run, table, reference):
     st.subheader("MetaSelect’s recommended ranking")
     st.caption("Based on past datasets, our recommender predicts which algorithms will perform best on yours.")
-    st.dataframe(run["ranking"][["rank", "algorithm"]], hide_index=True, width="content")
+    rows = run["ranking"][["rank", "algorithm", "estimated_fit_seconds"]]
+    show_times(rows, "estimated_fit_seconds", reference, rows.iloc[0]["algorithm"])
+    st.caption("Fit time includes preprocessing. It excludes prediction and worker startup. "
+               "Estimates reflect benchmark hardware and successful fits. Local times can vary.")
     unusual = automl.unusual_features(run["features"], table)
     if unusual:
         st.warning("Unlike the past datasets, so trust the ranking less: " + ", ".join(unusual))
 
 
-def show_comparison(run):
+def show_comparison(run, reference):
     st.subheader("Measured performance on your test data")
     result = automl.compare(run["outcomes"], run["ranking"])
-    st.dataframe(result, hide_index=True)
+    estimates = run["ranking"].set_index("algorithm")["estimated_fit_seconds"]
+    result.insert(4, "estimated_fit_seconds", result["algorithm"].map(estimates))
+    show_times(result, "fit_seconds", reference, run["ranking"].iloc[0]["algorithm"])
     for name, outcome in run["outcomes"].items():
         if outcome["status"] != "ok":
             st.warning(f"{name}: {outcome['status']} during {outcome['stage']}. {outcome['error'][:300]}")
@@ -140,7 +180,12 @@ def upload_page():
     # changing any choice makes the old results wrong, so hide them.
     choice = (key, target, ignored, categorical)
     table = read(DATA_DIR / "meta_dataset.csv")
-    if st.button("Rank and compare", type="primary"):
+    reference = st.selectbox("Compare training time against", [None, *ALGORITHMS],
+                             format_func=lambda name: name or "All five models in sequence")
+    with st.container(horizontal=True):
+        compare = st.button("Rank and compare", type="primary")
+        estimate = st.button("Estimate only")
+    if compare or estimate:
         try:
             X, y, train, test, features = automl.prepare(data, target, categorical, ignored)
         except (ValueError, MemoryError) as error:
@@ -149,19 +194,22 @@ def upload_page():
         ranking = automl.rank_algorithms(features, table)
         outcomes = {}
         run = dict(choice=choice, X=X, features=features, ranking=ranking, outcomes=outcomes)
-        show_ranking(run, table)
-        with st.status("Training five models", expanded=True) as status:
-            for name, outcome in automl.train_models(X, y, train, test, categorical, TIMEOUT):
-                outcomes[name] = outcome
-                st.write(f"{name}: {outcome['status']}")
-            status.update(label="Finished", state="complete", expanded=False)
+        show_ranking(run, table, reference)
+        if compare:
+            with st.status("Training five models", expanded=True) as status:
+                for name, outcome in automl.train_models(X, y, train, test, categorical, TIMEOUT):
+                    outcomes[name] = outcome
+                    st.write(f"{name}: {outcome['status']}")
+                status.update(label="Finished", state="complete", expanded=False)
         st.session_state["run"] = run
     else:
         run = st.session_state.get("run")
         if not run or run["choice"] != choice:
             return
-        show_ranking(run, table)
-    names = show_comparison(run)
+        show_ranking(run, table, reference)
+    if not run["outcomes"]:
+        return
+    names = show_comparison(run, reference)
     if names:
         show_errors(run, names)
 

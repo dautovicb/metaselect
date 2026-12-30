@@ -64,7 +64,7 @@ def test_example_runs_from_upload_page_to_error_analysis(monkeypatch):
     train_models = automl.train_models
 
     def record_table(data, *args, **kwargs):
-        if list(data.columns) == ["rank", "algorithm"]:
+        if list(data.columns[:2]) == ["rank", "algorithm"] and "estimated_fit_seconds" in data:
             events.append("ranking displayed")
         return dataframe(data, *args, **kwargs)
 
