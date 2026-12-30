@@ -4,15 +4,17 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
-from src import automl
+from src import automl, research
 from src.benchmark import ALGORITHMS, ROOT
-from src.meta_dataset import DATA_DIR
+from src.meta_dataset import DATA_DIR, SPLIT
 from src.meta_evaluation.training_time import time_savings
+from src.supervised_features import MI_COLUMNS
 
-REPORTS = ROOT / "results/baseline"
 EXAMPLE = ROOT / "examples/titanic.csv"
 TIMEOUT = 60
 BLUE, GRAY = "#338ced", "#9c9c9c"
+MODEL_NAMES = {"xgboost": "XGBoost", "knn": "KNN", "logistic_regression": "Logistic regression",
+               "random_forest": "Random forest", "decision_tree": "Decision tree"}
 METRICS = {"regret": "Mean regret (lower is better)", "top1": "Top-1 (higher is better)",
            "top3": "Top-3 (higher is better)", "ndcg": "NDCG (higher is better)"}
 
@@ -20,6 +22,13 @@ METRICS = {"regret": "Mean regret (lower is better)", "top1": "Top-1 (higher is 
 @st.cache_data
 def read(path):
     return pd.read_csv(path)
+
+
+@st.cache_data
+def recommendation_history():
+    table = read(DATA_DIR / "meta_dataset.csv")
+    information = read(DATA_DIR / "supervised_features.csv")
+    return table.merge(information[SPLIT + MI_COLUMNS], on=SPLIT, how="left", validate="many_to_one")
 
 
 def bars(data, value, name, title):
@@ -40,8 +49,8 @@ def time_chart(data, detail):
     """Compare macro-F1 with training time on a log scale."""
     base = alt.Chart(data).encode(
         x=alt.X("fit_seconds:Q", scale=alt.Scale(type="log"), title="Training seconds (log scale)"),
-        y=alt.Y("macro_f1:Q", scale=alt.Scale(zero=False, padding=20), title="Macro-F1"),
-        tooltip=[detail, "algorithm", alt.Tooltip("macro_f1:Q", format=".4f"),
+        y=alt.Y("macro_f1:Q", scale=alt.Scale(zero=False, padding=20), title="Macro-F1", axis=alt.Axis(format=".0%")),
+        tooltip=[detail, "algorithm", alt.Tooltip("macro_f1:Q", format=".1%"),
                  alt.Tooltip("fit_seconds:Q", format=".3f")],
     )
     return base
@@ -53,7 +62,7 @@ def show_times(rows, column, reference, recommended):
     estimated = column == "estimated_fit_seconds"
     label = "Estimated" if estimated else "Measured"
     baseline, savings = time_savings(rows.set_index("algorithm")[column], reference)
-    against = reference or "all five models in sequence"
+    against = MODEL_NAMES.get(reference, "all five models in sequence")
     if pd.isna(baseline):
         st.caption(f"{label} comparison unavailable because fit time is missing for the reference.")
     else:
@@ -61,14 +70,20 @@ def show_times(rows, column, reference, recommended):
         if pd.isna(delta) or recommended == reference:
             st.write(f"{label} reference time for {against} · {baseline:.3f} s")
         elif abs(delta) < 0.05:
-            st.write(f"**{recommended}** · {label.lower()} training time is about the same "
+            st.write(f"**{MODEL_NAMES[recommended]}** · {label.lower()} training time is about the same "
                      f"as {against} ({baseline:.3f} s).")
         else:
-            st.write(f"**{recommended}** · {label.lower()} training time is "
+            st.write(f"**{MODEL_NAMES[recommended]}** · {label.lower()} training time is "
                      f"**{relative_time(delta)}** than {against} ({baseline:.3f} s).")
     display = rows.copy()
+    for key in ("predicted_macro_f1", "macro_f1", "accuracy"):
+        if key in display:
+            display[key] = display[key] * 100
     display["Training time vs reference"] = display["algorithm"].map(savings).map(relative_time)
     st.dataframe(display, hide_index=True, column_config={
+        "predicted_macro_f1": st.column_config.NumberColumn("Predicted macro-F1", format="%.1f%%"),
+        "macro_f1": st.column_config.NumberColumn("Measured macro-F1", format="%.1f%%"),
+        "accuracy": st.column_config.NumberColumn("Accuracy", format="%.1f%%"),
         "estimated_fit_seconds": st.column_config.NumberColumn("Estimated fit (s)", format="%.3f"),
         "fit_seconds": st.column_config.NumberColumn("Measured fit (s)", format="%.3f"),
     })
@@ -83,11 +98,58 @@ def relative_time(percent):
     return f"{amount}% {'less' if percent > 0 else 'more'}"
 
 
+def performance_charts(rows, score, seconds, *, aggregate=False):
+    """Keep the same classifier order across both axes, even for tied values."""
+    data = rows.copy()
+    data["Model"] = data.algorithm.map(MODEL_NAMES)
+    score_title = "Predicted macro-F1" if score == "predicted_macro_f1" else "Measured macro-F1"
+    time_title = "Estimated fit time" if seconds == "estimated_fit_seconds" else "Measured fit time"
+    if aggregate:
+        score_title, time_title = "Mean macro-F1", "Median fit time"
+    base = alt.Chart(data).encode(
+        y=alt.Y("Model:N", sort=data.Model.tolist(), title=None, axis=alt.Axis(labelLimit=150)),
+        tooltip=["Model:N", alt.Tooltip(score, type="quantitative", title=score_title, format=".1%"),
+                 alt.Tooltip(seconds, type="quantitative", title=time_title + " (s)", format=".3f")],
+    )
+    left, right = st.columns(2)
+    for column, field, title, color, fmt, axis_fmt in (
+        (left, score, score_title + " · higher is better", BLUE, ".1%", ".0%"),
+        (right, seconds, time_title + " (s) · lower is better", "#0ea58c", ".3f", "~g"),
+    ):
+        scale = alt.Scale(domain=[0, 1]) if field == score else alt.Scale(zero=True)
+        chart = base.encode(x=alt.X(field, type="quantitative", scale=scale, title=None,
+                                    axis=alt.Axis(format=axis_fmt, tickCount=5)))
+        marks = chart.mark_bar(size=17, cornerRadiusEnd=4, color=color)
+        labels = chart.mark_text(align="left", dx=5, color="#888888", fontSize=12).encode(
+            text=alt.Text(field, type="quantitative", format=fmt))
+        column.altair_chart((marks + labels).properties(title=title, height=alt.Step(34),
+                                                       padding={"right": 60}), width="stretch")
+
+
 def show_ranking(run, table, reference):
     st.subheader("MetaSelect’s recommended ranking")
-    st.caption("Based on past datasets, our recommender predicts which algorithms will perform best on yours.")
-    rows = run["ranking"][["rank", "algorithm", "estimated_fit_seconds"]]
-    show_times(rows, "estimated_fit_seconds", reference, rows.iloc[0]["algorithm"])
+    rows = run["ranking"]
+    best, fastest, tradeoff = automl.recommendations(rows)
+    roles = {}
+    for title, pick in (("Best performance", best), ("Fastest fit", fastest), ("Best trade-off", tradeoff)):
+        roles.setdefault(pick.algorithm, []).append(title)
+    picks = rows.set_index("algorithm")
+    for column, (name, titles) in zip(st.columns(len(roles)), roles.items(), strict=True):
+        pick = picks.loc[name]
+        with column.container(border=True):
+            st.caption(" · ".join(titles))
+            st.markdown(f"**{MODEL_NAMES[name]}**")
+            st.write(f"{pick.predicted_macro_f1:.1%} macro-F1 · {pick.estimated_fit_seconds:.3f} s")
+    st.caption("Best trade-off is the fastest fit within 2 percentage points of the highest predicted macro-F1.")
+    if best.algorithm != tradeoff.algorithm:
+        saved = 100 * (1 - tradeoff.estimated_fit_seconds / best.estimated_fit_seconds)
+        gap = 100 * (best.predicted_macro_f1 - tradeoff.predicted_macro_f1)
+        st.write(f"Compared with **{MODEL_NAMES[best.algorithm]}**, **{MODEL_NAMES[tradeoff.algorithm]}** is predicted to use "
+                 f"**{relative_time(saved)}** training time with a macro-F1 gap of **{gap:.2f} percentage points**.")
+    performance_charts(rows, "predicted_macro_f1", "estimated_fit_seconds")
+    st.caption("Macro-F1 gives each class equal weight. Percentages estimate performance, "
+               "and measured scores can differ.")
+    show_times(rows, "estimated_fit_seconds", reference, best.algorithm)
     st.caption("Fit time includes preprocessing. It excludes prediction and worker startup. "
                "Estimates reflect benchmark hardware and successful fits. Local times can vary.")
     unusual = automl.unusual_features(run["features"], table)
@@ -98,20 +160,16 @@ def show_ranking(run, table, reference):
 def show_comparison(run, reference):
     st.subheader("Measured performance on your test data")
     result = automl.compare(run["outcomes"], run["ranking"])
-    estimates = run["ranking"].set_index("algorithm")["estimated_fit_seconds"]
-    result.insert(4, "estimated_fit_seconds", result["algorithm"].map(estimates))
+    estimates = run["ranking"].set_index("algorithm")
+    result.insert(2, "predicted_macro_f1", result["algorithm"].map(estimates["predicted_macro_f1"]))
+    result.insert(5, "estimated_fit_seconds", result["algorithm"].map(estimates["estimated_fit_seconds"]))
     show_times(result, "fit_seconds", reference, run["ranking"].iloc[0]["algorithm"])
     for name, outcome in run["outcomes"].items():
         if outcome["status"] != "ok":
             st.warning(f"{name}: {outcome['status']} during {outcome['stage']}. {outcome['error'][:300]}")
     done = result.dropna(subset=["macro_f1"])
     if len(done):
-        left, right = st.columns(2)
-        with left:
-            bars(done, "macro_f1", "algorithm", "Macro-F1")
-        base = time_chart(done, "predicted_rank")
-        right.altair_chart(base.mark_circle(size=110, color=BLUE)
-                           + base.mark_text(dy=-13, color="#808080").encode(text="algorithm"), width="stretch")
+        performance_charts(done, "macro_f1", "fit_seconds")
     return done["algorithm"].tolist()
 
 
@@ -179,7 +237,7 @@ def upload_page():
     categorical = [n for n in kept if n in text or n in codes]
     # changing any choice makes the old results wrong, so hide them.
     choice = (key, target, ignored, categorical)
-    table = read(DATA_DIR / "meta_dataset.csv")
+    table = recommendation_history()
     reference = st.selectbox("Compare training time against", [None, *ALGORITHMS],
                              format_func=lambda name: name or "All five models in sequence")
     with st.container(horizontal=True):
@@ -217,23 +275,55 @@ def upload_page():
 # ---------- research pages ----------
 
 @st.cache_data
-def gain(per_split, method, baseline):
-    """Bootstrap the regret saved over a baseline, one dataset family per draw."""
-    regret = per_split.pivot(index=["dataset_group_id", "task_id"], columns="method", values="regret")
-    saved = (regret[baseline] - regret[method]).groupby("dataset_group_id").mean().to_numpy()
-    draws = np.random.default_rng(42).choice(saved, (5000, len(saved))).mean(axis=1)
-    return saved.mean(), *np.percentile(draws, [2.5, 97.5])
+def predictions():
+    return research.benchmark_predictions(recommendation_history())
+
+
+@st.cache_data
+def experiments(filename):
+    return research.experiments(filename)
+
+
+def highlights(*pairs):
+    for column, (label, value) in zip(st.columns(len(pairs)), pairs, strict=True):
+        column.metric(label, value, border=True)
 
 
 def recommender_page():
     st.title("Recommenders")
+    summary = experiments("summary")
+    current = summary.loc[summary.method.eq(research.CURRENT)].iloc[0]
+    st.write(f"**Upload uses {research.CURRENT}** to predict each classifier’s macro-F1. "
+             "MI adds four mutual information summaries to the original 14 dataset features.")
+    highlights(("Mean regret", f"{current.regret:.5f}"), ("Top-1", f"{current.top1:.1%}"),
+               ("Top-3", f"{current.top3:.1%}"), ("NDCG", f"{current.ndcg:.4f}"))
+    st.subheader("How the recommenders compare")
+    st.caption("Five held-out folds · 160 complete tasks · 137 equally weighted dataset families. "
+               "Teal marks the Upload model. RF means random forest.")
     metric = st.selectbox("Metric", list(METRICS), format_func=METRICS.get)
-    summary = read(REPORTS / "summary.csv")
-    summary = summary[summary["weighting"] == "group_macro"].sort_values(metric, ascending=metric == "regret")
-    bars(summary, metric, "method", METRICS[metric])
-    mean, low, high = gain(read(REPORTS / "per_split.csv"), "xgb_ranker", "most_frequent")
-    st.write(f"Regret saved by xgb_ranker over most_frequent: {mean:+.4f} "
-             f"(95% interval {low:+.4f} to {high:+.4f})")
+    descriptions = {
+        "regret": "Average macro-F1 lost by picking the recommended classifier instead of the best measured one.",
+        "top1": "How often the first recommendation matched the best measured macro-F1, including ties.",
+        "top3": "How often at least one of the first three recommendations matched the best measured macro-F1.",
+        "ndcg": "Ranking quality from 0 to 1, with more weight on classifiers near the top.",
+    }
+    st.caption(descriptions[metric])
+    ranked = summary.sort_values(metric, ascending=metric == "regret")
+    fmt = {"regret": ".5f", "ndcg": ".4f"}.get(metric, ".1%")
+    base = alt.Chart(ranked[["method", metric]]).encode(
+        y=alt.Y("method:N", sort=None, title=None, axis=alt.Axis(labelLimit=280)),
+        x=alt.X(metric, type="quantitative", title=None, axis=alt.Axis(format=fmt, tickCount=5)),
+        tooltip=[alt.Tooltip("method:N", title="Recommender"),
+                 alt.Tooltip(metric, type="quantitative", format=fmt, title=METRICS[metric])])
+    marks = base.mark_bar(size=15, cornerRadiusEnd=4).encode(
+        color=alt.condition(alt.datum.method == research.CURRENT, alt.value("#0ea58c"), alt.value(BLUE)))
+    labels = base.mark_text(align="left", dx=5, color="#888888").encode(
+        text=alt.Text(metric, type="quantitative", format=fmt))
+    st.altair_chart((marks + labels).properties(height=alt.Step(27), padding={"right": 60}), width="stretch")
+    st.write(f"**{research.CURRENT}** reduced mean regret by **{current.saved_vs_most_frequent:.5f}** "
+             f"compared with always choosing the most frequent winner "
+             f"(95% paired interval {current.mf_ci_low:.5f} to {current.mf_ci_high:.5f}).")
+    st.caption("These exploratory comparisons reuse the same families. Small differences can reflect sampling variation.")
 
 
 def filtered(table):
@@ -254,66 +344,105 @@ def filtered(table):
 
 def dataset_page():
     st.title("Datasets")
-    table = filtered(read(DATA_DIR / "meta_dataset.csv"))
+    table = filtered(predictions())
     if table.empty:
         st.info("No datasets match these filters.")
         return
     tasks = table.drop_duplicates("task_id").set_index("task_id")
     task = st.selectbox("Dataset", list(tasks.index),
                         format_func=lambda i: f"{tasks.loc[i, 'dataset_name']} (task {i})")
-    per_split = read(REPORTS / "per_split.csv")
-    left, right = st.columns(2)
-    with left:
-        rows = table[table["task_id"] == task].sort_values("macro_f1", ascending=False)
-        if rows["macro_f1"].notna().any():
-            bars(rows.dropna(subset=["macro_f1"]), "macro_f1", "algorithm", "Macro-F1")
-        failed = rows[rows["status"] != "ok"]
-        if len(failed):
-            st.dataframe(failed[["algorithm", "status", "stage"]], hide_index=True)
-    with right:
-        picks = per_split[per_split["task_id"] == task]
-        if picks.empty:
-            st.info("Not evaluated, because at least one of the five models has no score.")
-        else:
-            st.dataframe(picks[["method", "recommendation", "selected_macro_f1", "regret"]], hide_index=True)
-    st.subheader("Biggest xgb_ranker misses")
-    misses = per_split[(per_split["method"] == "xgb_ranker") & per_split["task_id"].isin(tasks.index)]
-    misses = misses.nlargest(10, "regret").join(tasks["dataset_name"], on="task_id")
-    st.dataframe(misses[["dataset_name", "recommendation", "selected_macro_f1", "best_macro_f1", "regret"]],
-                 hide_index=True)
+    rows = table.loc[table.task_id == task].sort_values("rank")
+    first = rows.iloc[0]
+    done = rows.loc[rows.status == "ok"]
+    st.caption(f"{int(first.n_samples):,} training rows · {int(first.n_features):,} features · "
+               f"{int(first.n_classes)} classes · held-out fold {first.fold}. "
+               "The prediction models trained on other dataset families.")
+    highlights(("Held-out recommendation", MODEL_NAMES[first.algorithm]),
+               ("Predicted macro-F1", f"{first.predicted_macro_f1:.1%}"),
+               ("Measured macro-F1", f"{first.macro_f1:.1%}" if pd.notna(first.macro_f1) else "Unavailable"))
+    if len(done):
+        performance_charts(done, "macro_f1", "fit_seconds")
+    display = rows[["algorithm", "predicted_macro_f1", "macro_f1", "predicted_seconds", "fit_seconds", "status"]].copy()
+    display["algorithm"] = display.algorithm.map(MODEL_NAMES)
+    st.dataframe(display, hide_index=True, column_config={
+        "algorithm": "Classifier", "predicted_macro_f1": st.column_config.NumberColumn("Predicted macro-F1", format="percent"),
+        "macro_f1": st.column_config.NumberColumn("Measured macro-F1", format="percent"),
+        "predicted_seconds": st.column_config.NumberColumn("Estimated fit (s)", format="%.3f"),
+        "fit_seconds": st.column_config.NumberColumn("Measured fit (s)", format="%.3f"), "status": "Status"})
+    per_split = experiments("per_split")
+    picks = per_split.loc[per_split.task_id == task]
+    if picks.empty:
+        st.info("This task has incomplete results. Time estimates cover successful fits only. "
+                "A five-way regret comparison is unavailable.")
+        st.dataframe(rows.loc[rows.status != "ok", ["algorithm", "status", "stage"]], hide_index=True)
+    else:
+        with st.expander("Compare recommendations for this task"):
+            st.caption("Methods with published per-task results, sorted by measured regret.")
+            show_picks(picks.sort_values("regret"), ["method"])
+    st.subheader("Largest recommendation errors")
+    st.caption("The ten largest macro-F1 gaps for XGBRegressor + MI among matching complete tasks.")
+    misses = per_split.loc[per_split.method.eq(research.CURRENT) & per_split.task_id.isin(tasks.index)]
+    if misses.empty:
+        st.info("No complete tasks match the filters.")
+    else:
+        misses = misses.nlargest(10, "regret").join(tasks["dataset_name"], on="task_id")
+        show_picks(misses, ["dataset_name", "task_id"])
+
+
+def show_picks(rows, keys):
+    picks = rows[keys + ["recommendation", "selected_macro_f1", "best_macro_f1", "regret"]].copy()
+    picks["recommendation"] = picks.recommendation.map(MODEL_NAMES)
+    st.dataframe(picks, hide_index=True, column_config={
+        "method": "Recommender", "dataset_name": "Dataset", "task_id": "Task",
+        "recommendation": "Classifier", "regret": st.column_config.NumberColumn("Regret", format="%.5f"),
+        "selected_macro_f1": st.column_config.NumberColumn("Selected macro-F1", format="percent"),
+        "best_macro_f1": st.column_config.NumberColumn("Best macro-F1", format="percent")})
 
 
 def algorithm_page():
     st.title("Algorithms")
-    table = filtered(read(DATA_DIR / "meta_dataset.csv"))
-    scores = table.pivot(index="task_id", columns="algorithm", values="macro_f1").dropna()
-    if scores.empty:
+    table = filtered(predictions())
+    failed = table.loc[table.status != "ok"]
+    complete = table.loc[table.groupby(SPLIT).macro_f1.transform("count").eq(len(ALGORITHMS))]
+    highlights(("Complete tasks", f"{complete.task_id.nunique():,}"),
+               ("Successful fits", f"{len(table) - len(failed):,}"), ("Failed runs", f"{len(failed):,}"))
+    if complete.empty:
         st.info("No complete datasets match these filters.")
-        return
-    complete = table[table["task_id"].isin(scores.index)]
-    left, right = st.columns(2)
-    with left:
-        wins = scores.eq(scores.max(axis=1), axis=0).sum().rename("wins").reset_index()
-        bars(wins.sort_values("wins", ascending=False), "wins", "algorithm", "Datasets won")
-    with right:
-        st.altair_chart(alt.Chart(complete).mark_boxplot(color=BLUE, size=18).encode(
-            x=alt.X("macro_f1:Q", title="Macro-F1"), y=alt.Y("algorithm:N", title=None),
-        ).properties(height=alt.Step(32)), width="stretch")
+    else:
+        summary = research.algorithm_summary(complete)
+        st.subheader("Performance and training cost")
+        st.caption("Mean macro-F1 and median fit time across complete tasks. Each task counts equally.")
+        performance_charts(summary, "macro_f1", "fit_seconds", aggregate=True)
+        st.subheader("Winners and recommendations")
+        st.caption("Wins include ties. Upload picks show the first choice of XGBRegressor + MI "
+                   "when the dataset family was held out.")
+        summary["Classifier"] = summary.algorithm.map(MODEL_NAMES)
+        left, right = st.columns(2)
+        with left:
+            bars(summary, "wins", "Classifier", "Tasks won")
+        with right:
+            bars(summary, "picks", "Classifier", "Upload picks")
+        with st.expander("Explore individual fits and score distributions"):
+            name = st.selectbox("Highlight", list(ALGORITHMS), index=4, format_func=MODEL_NAMES.get)
+            chart_data = complete.assign(algorithm=complete.algorithm.map(MODEL_NAMES))
+            selected = alt.datum.algorithm == MODEL_NAMES[name]
+            st.altair_chart(time_chart(chart_data, "dataset_name").mark_circle(size=60).encode(
+                color=alt.condition(selected, alt.value(BLUE), alt.value(GRAY)),
+                opacity=alt.condition(selected, alt.value(0.9), alt.value(0.2))), width="stretch")
+            st.altair_chart(alt.Chart(chart_data).mark_boxplot(color=BLUE, size=18).encode(
+                x=alt.X("macro_f1:Q", title="Macro-F1", axis=alt.Axis(format=".0%")),
+                y=alt.Y("algorithm:N", title=None)).properties(height=alt.Step(32)), width="stretch")
+    if len(failed):
+        with st.expander(f"Failed runs ({len(failed)})"):
+            st.dataframe(failed[["dataset_name", "algorithm", "status", "stage", "elapsed_seconds"]],
+                         hide_index=True)
 
-    name = st.selectbox("Highlight", list(ALGORITHMS), index=4)
-    color = alt.condition(alt.datum.algorithm == name, alt.value(BLUE), alt.value(GRAY))
-    opacity = alt.condition(alt.datum.algorithm == name, alt.value(0.9), alt.value(0.2))
-    st.altair_chart(time_chart(complete, "dataset_name").mark_circle(size=60)
-                    .encode(color=color, opacity=opacity), width="stretch")
-    st.subheader("Failed runs")
-    failed = table[table["status"] != "ok"]
-    st.dataframe(failed[["dataset_name", "algorithm", "status", "stage", "elapsed_seconds"]], hide_index=True)
 
-
-st.set_page_config(page_title="MetaSelect", layout="wide")
-st.navigation([
-    st.Page(upload_page, title="Upload", default=True),
-    st.Page(recommender_page, title="Recommenders"),
-    st.Page(dataset_page, title="Datasets"),
-    st.Page(algorithm_page, title="Algorithms"),
-]).run()
+if __name__ == "__main__":
+    st.set_page_config(page_title="MetaSelect", layout="wide")
+    st.navigation([
+        st.Page(upload_page, title="Upload", default=True),
+        st.Page(recommender_page, title="Recommenders"),
+        st.Page(dataset_page, title="Datasets"),
+        st.Page(algorithm_page, title="Algorithms"),
+    ]).run()

@@ -7,28 +7,48 @@ from streamlit.testing.v1 import AppTest
 from src import automl
 from src.benchmark import ALGORITHMS, ROOT
 from src.meta_dataset import DATA_DIR
-from src.meta_features import FEATURE_COLUMNS
+from src.meta_evaluation.regression import evaluate_regression
+from src.supervised_features import MI_COLUMNS, extract_supervised_features
 
 REPORT = ROOT / "results/baseline"
 
 
 @pytest.fixture(scope="module")
 def table():
-    return pd.read_csv(DATA_DIR / "meta_dataset.csv")
+    table = pd.read_csv(DATA_DIR / "meta_dataset.csv").drop(columns="batch_id")
+    info = pd.read_csv(DATA_DIR / "supervised_features.csv")
+    return table.merge(info, on=["task_id", "split_id"], validate="many_to_one")
 
 
-def test_ranking_matches_the_published_held_out_scores(table):
-    saved = pd.read_csv(REPORT / "rankings.csv")
+def test_ranking_matches_held_out_information_regression(table):
     folds = pd.read_csv(REPORT / "folds.csv")
-    task = saved["task_id"].iloc[0]
-    fold = saved["fold"].iloc[0]
-    past = table[table["task_id"].isin(folds.loc[folds["fold"] != fold, "task_id"])]
-    features = table[table["task_id"] == task].iloc[0][FEATURE_COLUMNS].astype(float).to_dict()
+    predictions, _ = evaluate_regression(folds, table, feature_columns=automl.QUALITY_COLUMNS)
+    for fold in range(1, 6):
+        task = folds.loc[folds.fold == fold, "task_id"].iloc[0]
+        past = table[table.task_id.isin(folds.loc[folds.fold != fold, "task_id"])]
+        features = table[table.task_id == task].iloc[0][automl.QUALITY_COLUMNS].to_dict()
+        result = automl.rank_algorithms(features, past)
+        expected = predictions[predictions.task_id == task].sort_values("rank")
+        assert result.algorithm.tolist() == expected.algorithm.tolist()
+        np.testing.assert_allclose(result.predicted_macro_f1, expected.predicted_macro_f1.clip(0, 1))
 
-    result = automl.rank_algorithms(features, past)
-    expected = saved[saved["task_id"] == task].sort_values("rank")
-    assert result["algorithm"].tolist() == expected["algorithm"].tolist()
-    assert np.allclose(result["ranking_score"], expected["ranking_score"], atol=1e-5)
+
+def test_prepare_uses_training_rows_for_information():
+    data = pd.DataFrame({"x": range(100), "code": [1, 2, 3, 4] * 25, "y": ["a", "b"] * 50})
+    X, y, train, _, features = automl.prepare(data, "y", ["code"])
+    expected = extract_supervised_features(X.iloc[train], y.iloc[train], categorical_columns=["code"])
+    assert all(features[key] == expected[key] for key in MI_COLUMNS)
+    assert set(features) == set(automl.QUALITY_COLUMNS)
+
+
+def test_tradeoff_uses_inclusive_percentage_points_and_breaks_time_ties_by_rank():
+    ranking = pd.DataFrame({"algorithm": list("abcd"), "predicted_macro_f1": [.91, .89, .88, .85],
+                            "estimated_fit_seconds": [4, 2, 2, 1]})
+    for tolerance, expected in [(0, "a"), (2, "b"), (4, "b"), (6, "d")]:
+        best, fastest, tradeoff = automl.recommendations(ranking, tolerance)
+        assert (best.algorithm, fastest.algorithm, tradeoff.algorithm) == ("a", "d", expected)
+    with pytest.raises(ValueError, match="Tolerance"):
+        automl.recommendations(ranking, -1)
 
 
 def test_prepare_drops_missing_targets_and_rejects_numeric_targets():
