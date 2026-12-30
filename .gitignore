@@ -6,3 +6,6 @@ data/cache/
 data/benchmarks/
 data/splits/
 .DS_Store
+
+# Local working copy of the university report
+/mlst-meta-learning-draft.docx

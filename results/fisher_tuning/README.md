@@ -12,7 +12,7 @@
 | Maximum top-3 | 0.19781 | 0.02486 | 42.34% | 82.00% | 22.08% | 130 | 19.64% |
 | Maximum macro recall | 0.20206 | 0.02740 | 44.04% | 80.29% | 29.71% | 128 | 26.64% |
 
-The regret-tuned model improved average regret within this experiment, but the Upload model using mutual information had lower regret (0.01690). The dashboard default remains unchanged.
+Tuning for regret improved on the fixed Fisher regressor. The mutual information regressor achieved lower regret (0.01690) when used for selection. The dashboard uses that regressor for score estimates and the Fisher ranker for ordering.
 
 ## Which algorithms benefited?
 

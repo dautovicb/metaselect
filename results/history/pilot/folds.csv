@@ -1,0 +1,11 @@
+task_id,split_id,dataset_id,dataset_group_id,fold
+3,holdout_0,3,openml_3,4
+6,holdout_0,6,openml_6,5
+11,holdout_0,11,openml_11,2
+12,holdout_0,12,uci_multiple_features,1
+14,holdout_0,14,uci_multiple_features,1
+15,holdout_0,15,wisconsin_breast_cancer,2
+16,holdout_0,16,uci_multiple_features,1
+18,holdout_0,18,uci_multiple_features,1
+22,holdout_0,22,uci_multiple_features,1
+23,holdout_0,23,openml_23,3

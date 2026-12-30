@@ -1,6 +1,6 @@
 # Tuning XGBRanker with Fisher scores
 
-The fixed ranker retained the highest top-1, top-3 and macro winner recall and the lowest mean regret among the four ranker strategies. Tuning increased the number of logistic regression and decision tree wins recovered in some cases. None recovered a unique KNN win. Upload continues to use XGBRegressor with mutual information, which achieved 0.01690 mean regret on the same families and provides absolute score predictions.
+The fixed ranker retained the highest top-1, top-3 and macro winner recall and the lowest mean regret among the four ranker strategies. Tuning increased the number of logistic regression and decision tree wins recovered in some cases. None recovered a unique KNN win. The dashboard uses the fixed Fisher ranker for ordering and a separate XGBRegressor with mutual information for absolute score estimates. Selecting by that regressor alone gave 0.01690 mean regret on the same families.
 
 | Selection rule | Top-1 | Top-3 | Mean regret | NDCG | Macro recall |
 |---|---:|---:|---:|---:|---:|

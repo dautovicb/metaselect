@@ -1,6 +1,6 @@
 # Which dataset features help select a classifier?
 
-The dashboard ranker benefited most from keeping the **class distribution** features together. For the regressor, **maximum mutual information** mattered most when predicting with a fitted model. Retraining without that one feature recovered nearly all the lost performance.
+The original 14-feature ranker benefited most from keeping the **class distribution** features together. For the regressor, **maximum mutual information** mattered most when predicting with a fitted model. Retraining without that one feature recovered nearly all the lost performance.
 
 ## What changes when we remove information?
 
@@ -8,8 +8,8 @@ Regret is the gap between the best available macro-F1 and the recommended classi
 
 | Model | Feature or group | Original regret | Change after shuffling | Change after retraining without it | 95% interval for retraining change |
 |---|---|---:|---:|---:|---:|
-| Dashboard ranker | Class distribution | 0.02104 | +0.00389 | +0.00608 | +0.00104 to +0.01180 |
-| Dashboard ranker | Mean absolute correlation | 0.02104 | +0.00272 | +0.00469 | −0.00105 to +0.01193 |
+| Original ranker | Class distribution | 0.02104 | +0.00389 | +0.00608 | +0.00104 to +0.01180 |
+| Original ranker | Mean absolute correlation | 0.02104 | +0.00272 | +0.00469 | −0.00105 to +0.01193 |
 | Ranker with Fisher scores | Predictor statistics | 0.01949 | +0.00189 | +0.00603 | +0.00190 to +0.01131 |
 | Ranker with Fisher scores | Both Fisher scores | 0.01949 | +0.00221 | +0.00156 | −0.00199 to +0.00515 |
 | Regressor with mutual information | Maximum mutual information | 0.01690 | +0.00913 | +0.00025 | −0.00231 to +0.00254 |
