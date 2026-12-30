@@ -19,9 +19,9 @@ Start with the included [Titanic example](examples/titanic.csv) or upload a CSV 
 
 The dashboard shows predicted macro-F1 as a percentage. A score of 80% represents macro-F1 of 0.80. Accuracy is a separate measurement, and the predictions do not express confidence in the recommendation.
 
-- **Best performance** has the highest predicted macro-F1.
+- **Top recommendation** is the first classifier chosen by XGBRanker + Fisher. XGBRegressor + MI estimates macro-F1 independently, so another card can have a higher estimate.
 - **Fastest fit** has the shortest estimated training time.
-- **Best trade-off** is the fastest classifier within the allowed drop from the top predicted score. The fixed margin of 2 percentage points admits scores of 88% and above when the leader scores 90%. A classifier that wins multiple categories appears on one card. The paired charts show macro-F1 and fit time in the same classifier order.
+- **Best trade-off** is the fastest classifier within the allowed drop from the top recommendation’s estimated score. The fixed margin of 2 percentage points admits scores of 88% and above when the leader scores 90%. A classifier that wins multiple categories appears on one card. The dashboard shows predicted macro-F1 only on cards. Numbered badges show all five classifiers in recommendation order. The fit-time chart follows the same order.
 
 The tolerance applies to predictions. Actual differences can be larger. Across held-out benchmark runs, the [regressor's mean absolute error](results/supervised/README.md) was 12.8 percentage points. Use **Rank and compare** to check measured scores and fit times alongside the predictions.
 
@@ -37,7 +37,7 @@ Run `python -m src.meta_evaluation.training_time` to reproduce the [training tim
 
 1. **Describe the data.** Reserve 20% of each dataset for testing. Calculate [14 features](src/meta_features.py) on the training rows, including class imbalance, missing values and the number of predictors.
 2. **Measure the classifiers.** Train logistic regression, k-nearest neighbors, a decision tree, a random forest and XGBoost. Score each on the held-out rows using macro-F1, which gives every class equal weight.
-3. **Learn to recommend.** Each row of the [meta-dataset](data/meta_dataset.csv) pairs a dataset description with one classifier and its outcome. The dashboard uses XGBRegressor with the 14 descriptors and four training-only mutual information summaries to predict macro-F1 for each classifier. It ranks them by the predicted score.
+3. **Learn to recommend.** Each row of the [meta-dataset](data/meta_dataset.csv) pairs a dataset description with one classifier and its outcome. XGBRanker uses the 14 descriptors and two Fisher summaries to rank classifiers, training on complete five-classifier splits. XGBRegressor uses the 14 descriptors and four mutual information summaries to estimate macro-F1 for the trade-off decision and cards. Both use features extracted from training rows only.
 4. **Evaluate the recommendation.** Divide the tasks into five folds, keeping related datasets together. Train on four folds and recommend classifiers for the fifth. Repeat until each fold has been held out once.
 
 Of 840 runs, 823 produced scores. All five classifiers finished on 160 tasks from 137 dataset families. We use those complete comparisons to measure **regret**, the difference between the best available macro-F1 and the recommended classifier’s score. For example, choosing a classifier that scores 0.85 when the best scores 0.90 gives a regret of 0.05.
@@ -60,7 +60,7 @@ The evaluation checks the published table against its checksum and writes the co
 
 The second command compares the original 14 features with three additions on the same five folds. It tests four mutual information summaries, two Fisher scores, and all six together. The [saved features](data/supervised_features.csv) come from training rows only.
 
-XGBRegressor with mutual information achieved the lowest family-weighted regret (0.01690). XGBRanker with Fisher scores picked a winning classifier most often (50.12%). These findings are exploratory. The upload page uses the regressor with mutual information.
+XGBRegressor with mutual information achieved the lowest family-weighted regret (0.01690). XGBRanker with Fisher scores picked a winning classifier most often (50.12%). These findings are exploratory. Regret measures the cost of the first choice. Use mean absolute error to judge the score estimates.
 
 ### Explore the benchmark
 

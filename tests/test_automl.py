@@ -7,8 +7,9 @@ from streamlit.testing.v1 import AppTest
 from src import automl
 from src.benchmark import ALGORITHMS, ROOT
 from src.meta_dataset import DATA_DIR
+from src.meta_evaluation.ranking import evaluate_ranking
 from src.meta_evaluation.regression import evaluate_regression
-from src.supervised_features import MI_COLUMNS, extract_supervised_features
+from src.supervised_features import FISHER_COLUMNS, MI_COLUMNS, extract_supervised_features
 
 REPORT = ROOT / "results/baseline"
 
@@ -20,25 +21,34 @@ def table():
     return table.merge(info, on=["task_id", "split_id"], validate="many_to_one")
 
 
-def test_ranking_matches_held_out_information_regression(table):
+def test_fisher_order_and_mi_scores_match_held_out_models(table):
     folds = pd.read_csv(REPORT / "folds.csv")
+    ranks, _ = evaluate_ranking(folds, table, feature_columns=automl.RANK_COLUMNS)
     predictions, _ = evaluate_regression(folds, table, feature_columns=automl.QUALITY_COLUMNS)
     for fold in range(1, 6):
-        task = folds.loc[folds.fold == fold, "task_id"].iloc[0]
+        task = ranks.loc[ranks.fold == fold, "task_id"].iloc[0]
         past = table[table.task_id.isin(folds.loc[folds.fold != fold, "task_id"])]
-        features = table[table.task_id == task].iloc[0][automl.QUALITY_COLUMNS].to_dict()
+        features = table[table.task_id == task].iloc[0][automl.UPLOAD_COLUMNS].to_dict()
         result = automl.rank_algorithms(features, past)
-        expected = predictions[predictions.task_id == task].sort_values("rank")
+        expected = ranks[ranks.task_id == task].sort_values("rank")
         assert result.algorithm.tolist() == expected.algorithm.tolist()
-        np.testing.assert_allclose(result.predicted_macro_f1, expected.predicted_macro_f1.clip(0, 1))
+        scores = predictions.loc[predictions.task_id == task].set_index("algorithm").predicted_macro_f1
+        np.testing.assert_allclose(result.predicted_macro_f1, scores.loc[result.algorithm].clip(0, 1))
 
 
 def test_prepare_uses_training_rows_for_information():
     data = pd.DataFrame({"x": range(100), "code": [1, 2, 3, 4] * 25, "y": ["a", "b"] * 50})
     X, y, train, _, features = automl.prepare(data, "y", ["code"])
     expected = extract_supervised_features(X.iloc[train], y.iloc[train], categorical_columns=["code"])
-    assert all(features[key] == expected[key] for key in MI_COLUMNS)
-    assert set(features) == set(automl.QUALITY_COLUMNS)
+    assert all(features[key] == expected[key] for key in MI_COLUMNS + FISHER_COLUMNS)
+    assert set(features) == set(automl.UPLOAD_COLUMNS)
+
+
+def test_higher_card_estimate_does_not_override_ranker():
+    ranking = pd.DataFrame({"algorithm": list("abc"), "predicted_macro_f1": [.80, .85, .76],
+                            "estimated_fit_seconds": [3, 2, 1]})
+    best, fastest, tradeoff = automl.recommendations(ranking)
+    assert (best.algorithm, fastest.algorithm, tradeoff.algorithm) == ("a", "c", "b")
 
 
 def test_tradeoff_uses_inclusive_percentage_points_and_breaks_time_ties_by_rank():
@@ -80,19 +90,19 @@ def test_error_rate_sorts_number_codes():
 
 def test_example_runs_from_upload_page_to_error_analysis(monkeypatch):
     events = []
-    dataframe = st.dataframe
+    markdown = st.markdown
     train_models = automl.train_models
 
-    def record_table(data, *args, **kwargs):
-        if list(data.columns[:2]) == ["rank", "algorithm"] and "estimated_fit_seconds" in data:
+    def record_ranking(body, *args, **kwargs):
+        if str(body).startswith(":blue-badge[1 ·"):
             events.append("ranking displayed")
-        return dataframe(data, *args, **kwargs)
+        return markdown(body, *args, **kwargs)
 
     def record_training(*args, **kwargs):
         events.append("training started")
         return train_models(*args, **kwargs)
 
-    monkeypatch.setattr(st, "dataframe", record_table)
+    monkeypatch.setattr(st, "markdown", record_ranking)
     monkeypatch.setattr(automl, "train_models", record_training)
     app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=120).run()
     assert app.title[0].value == "Upload"

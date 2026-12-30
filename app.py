@@ -6,9 +6,8 @@ import streamlit as st
 
 from src import automl, research
 from src.benchmark import ALGORITHMS, ROOT
-from src.meta_dataset import DATA_DIR, SPLIT
+from src.meta_dataset import SPLIT
 from src.meta_evaluation.training_time import time_savings
-from src.supervised_features import MI_COLUMNS
 
 EXAMPLE = ROOT / "examples/titanic.csv"
 TIMEOUT = 60
@@ -26,9 +25,7 @@ def read(path):
 
 @st.cache_data
 def recommendation_history():
-    table = read(DATA_DIR / "meta_dataset.csv")
-    information = read(DATA_DIR / "supervised_features.csv")
-    return table.merge(information[SPLIT + MI_COLUMNS], on=SPLIT, how="left", validate="many_to_one")
+    return research.recommendation_history()
 
 
 def bars(data, value, name, title):
@@ -75,13 +72,15 @@ def show_times(rows, column, reference, recommended):
         else:
             st.write(f"**{MODEL_NAMES[recommended]}** · {label.lower()} training time is "
                      f"**{relative_time(delta)}** than {against} ({baseline:.3f} s).")
+    if estimated:
+        return
+
     display = rows.copy()
-    for key in ("predicted_macro_f1", "macro_f1", "accuracy"):
+    for key in ("macro_f1", "accuracy"):
         if key in display:
             display[key] = display[key] * 100
     display["Training time vs reference"] = display["algorithm"].map(savings).map(relative_time)
     st.dataframe(display, hide_index=True, column_config={
-        "predicted_macro_f1": st.column_config.NumberColumn("Predicted macro-F1", format="%.1f%%"),
         "macro_f1": st.column_config.NumberColumn("Measured macro-F1", format="%.1f%%"),
         "accuracy": st.column_config.NumberColumn("Accuracy", format="%.1f%%"),
         "estimated_fit_seconds": st.column_config.NumberColumn("Estimated fit (s)", format="%.3f"),
@@ -102,8 +101,8 @@ def performance_charts(rows, score, seconds, *, aggregate=False):
     """Keep the same classifier order across both axes, even for tied values."""
     data = rows.copy()
     data["Model"] = data.algorithm.map(MODEL_NAMES)
-    score_title = "Predicted macro-F1" if score == "predicted_macro_f1" else "Measured macro-F1"
-    time_title = "Estimated fit time" if seconds == "estimated_fit_seconds" else "Measured fit time"
+    score_title = "Measured macro-F1"
+    time_title = "Measured fit time"
     if aggregate:
         score_title, time_title = "Mean macro-F1", "Median fit time"
     base = alt.Chart(data).encode(
@@ -129,9 +128,15 @@ def performance_charts(rows, score, seconds, *, aggregate=False):
 def show_ranking(run, table, reference):
     st.subheader("MetaSelect’s recommended ranking")
     rows = run["ranking"]
+    badges = []
+    for row in rows.itertuples():
+        color = "blue" if row.rank == 1 else "gray"
+        badges.append(f":{color}-badge[{row.rank} · {MODEL_NAMES[row.algorithm]}]")
+    st.markdown(" ".join(badges))
+
     best, fastest, tradeoff = automl.recommendations(rows)
     roles = {}
-    for title, pick in (("Best performance", best), ("Fastest fit", fastest), ("Best trade-off", tradeoff)):
+    for title, pick in (("Top recommendation", best), ("Fastest fit", fastest), ("Best trade-off", tradeoff)):
         roles.setdefault(pick.algorithm, []).append(title)
     picks = rows.set_index("algorithm")
     for column, (name, titles) in zip(st.columns(len(roles)), roles.items(), strict=True):
@@ -140,16 +145,14 @@ def show_ranking(run, table, reference):
             st.caption(" · ".join(titles))
             st.markdown(f"**{MODEL_NAMES[name]}**")
             st.write(f"{pick.predicted_macro_f1:.1%} macro-F1 · {pick.estimated_fit_seconds:.3f} s")
-    st.caption("Best trade-off is the fastest fit within 2 percentage points of the highest predicted macro-F1.")
     if best.algorithm != tradeoff.algorithm:
         saved = 100 * (1 - tradeoff.estimated_fit_seconds / best.estimated_fit_seconds)
-        gap = 100 * (best.predicted_macro_f1 - tradeoff.predicted_macro_f1)
-        st.write(f"Compared with **{MODEL_NAMES[best.algorithm]}**, **{MODEL_NAMES[tradeoff.algorithm]}** is predicted to use "
-                 f"**{relative_time(saved)}** training time with a macro-F1 gap of **{gap:.2f} percentage points**.")
-    performance_charts(rows, "predicted_macro_f1", "estimated_fit_seconds")
-    st.caption("Macro-F1 gives each class equal weight. Percentages estimate performance, "
-               "and measured scores can differ.")
-    show_times(rows, "estimated_fit_seconds", reference, best.algorithm)
+        st.write(f"Compared with **{MODEL_NAMES[best.algorithm]}**, **{MODEL_NAMES[tradeoff.algorithm]}** "
+                 f"is predicted to use **{relative_time(saved)}** training time.")
+    ranked = rows.drop(columns="predicted_macro_f1")
+    bars(ranked.assign(Model=ranked.algorithm.map(MODEL_NAMES)), "estimated_fit_seconds", "Model",
+         "Estimated fit time (s) in recommendation order")
+    show_times(ranked, "estimated_fit_seconds", reference, best.algorithm)
     st.caption("Fit time includes preprocessing. It excludes prediction and worker startup. "
                "Estimates reflect benchmark hardware and successful fits. Local times can vary.")
     unusual = automl.unusual_features(run["features"], table)
@@ -161,8 +164,7 @@ def show_comparison(run, reference):
     st.subheader("Measured performance on your test data")
     result = automl.compare(run["outcomes"], run["ranking"])
     estimates = run["ranking"].set_index("algorithm")
-    result.insert(2, "predicted_macro_f1", result["algorithm"].map(estimates["predicted_macro_f1"]))
-    result.insert(5, "estimated_fit_seconds", result["algorithm"].map(estimates["estimated_fit_seconds"]))
+    result.insert(4, "estimated_fit_seconds", result["algorithm"].map(estimates["estimated_fit_seconds"]))
     show_times(result, "fit_seconds", reference, run["ranking"].iloc[0]["algorithm"])
     for name, outcome in run["outcomes"].items():
         if outcome["status"] != "ok":
@@ -293,13 +295,13 @@ def recommender_page():
     st.title("Recommenders")
     summary = experiments("summary")
     current = summary.loc[summary.method.eq(research.CURRENT)].iloc[0]
-    st.write(f"**Upload uses {research.CURRENT}** to predict each classifier’s macro-F1. "
-             "MI adds four mutual information summaries to the original 14 dataset features.")
+    st.write(f"Upload ranks classifiers with **{research.CURRENT}** and estimates macro-F1 "
+             f"on recommendation cards with **{research.SCORER}**. The metrics below describe the ranker.")
     highlights(("Mean regret", f"{current.regret:.5f}"), ("Top-1", f"{current.top1:.1%}"),
                ("Top-3", f"{current.top3:.1%}"), ("NDCG", f"{current.ndcg:.4f}"))
     st.subheader("How the recommenders compare")
     st.caption("Five held-out folds · 160 complete tasks · 137 equally weighted dataset families. "
-               "Teal marks the Upload model. RF means random forest.")
+               "Teal marks the Upload ranker. RF means random forest.")
     metric = st.selectbox("Metric", list(METRICS), format_func=METRICS.get)
     descriptions = {
         "regret": "Average macro-F1 lost by picking the recommended classifier instead of the best measured one.",
@@ -515,10 +517,10 @@ def dataset_page():
                ("Measured macro-F1", f"{first.macro_f1:.1%}" if pd.notna(first.macro_f1) else "Unavailable"))
     if len(done):
         performance_charts(done, "macro_f1", "fit_seconds")
-    display = rows[["algorithm", "predicted_macro_f1", "macro_f1", "predicted_seconds", "fit_seconds", "status"]].copy()
+    display = rows[["rank", "algorithm", "macro_f1", "predicted_seconds", "fit_seconds", "status"]].copy()
     display["algorithm"] = display.algorithm.map(MODEL_NAMES)
     st.dataframe(display, hide_index=True, column_config={
-        "algorithm": "Classifier", "predicted_macro_f1": st.column_config.NumberColumn("Predicted macro-F1", format="percent"),
+        "algorithm": "Classifier",
         "macro_f1": st.column_config.NumberColumn("Measured macro-F1", format="percent"),
         "predicted_seconds": st.column_config.NumberColumn("Estimated fit (s)", format="%.3f"),
         "fit_seconds": st.column_config.NumberColumn("Measured fit (s)", format="%.3f"), "status": "Status"})
@@ -533,7 +535,7 @@ def dataset_page():
             st.caption("Methods with published per-task results, sorted by measured regret.")
             show_picks(picks.sort_values("regret"), ["method"])
     st.subheader("Largest recommendation errors")
-    st.caption("The ten largest macro-F1 gaps for XGBRegressor + MI among matching complete tasks.")
+    st.caption(f"The ten largest macro-F1 gaps for {research.CURRENT} among matching complete tasks.")
     misses = per_split.loc[per_split.method.eq(research.CURRENT) & per_split.task_id.isin(tasks.index)]
     if misses.empty:
         st.info("No complete tasks match the filters.")
@@ -567,7 +569,7 @@ def algorithm_page():
         st.caption("Mean macro-F1 and median fit time across complete tasks. Each task counts equally.")
         performance_charts(summary, "macro_f1", "fit_seconds", aggregate=True)
         st.subheader("Winners and recommendations")
-        st.caption("Wins include ties. Upload picks show the first choice of XGBRegressor + MI "
+        st.caption(f"Wins include ties. Upload picks show the first choice of {research.CURRENT} "
                    "when the dataset family was held out.")
         summary["Classifier"] = summary.algorithm.map(MODEL_NAMES)
         left, right = st.columns(2)
