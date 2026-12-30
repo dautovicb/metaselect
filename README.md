@@ -74,6 +74,8 @@ See the [experiment report](results/supervised/README.md) for the method and unc
 
 Run `python -m src.meta_evaluation.tuning --jobs 5` to compare the fixed model with 540 configurations using nested family folds. **Recommenders → Grid search and training diagnostics** shows learning curves, heatmaps and winner recall. The [experiment report](results/tuning/README.md) explains why the fixed model remains the default.
 
+Run `python -m src.meta_evaluation.tuning --ranker --jobs 5` to repeat the grid search for XGBRanker with Fisher scores. The [ranker comparison](results/ranker_tuning/README.md) evaluates top-1, regret and macro winner recall as separate selection objectives.
+
 ## Extract landmark features
 
 Run from the project root. The first run may download datasets from OpenML. The command reuses `data/cache/openml` by default. Pass `--cache-dir PATH` to use an existing cache elsewhere.

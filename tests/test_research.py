@@ -69,3 +69,15 @@ def test_tuning_diagnostics():
     assert not app.exception and len(app.get("vega_lite_chart")) == 3
     app.radio[0].set_value("Winner recall").run()
     assert not app.exception and len(app.get("vega_lite_chart")) == 2
+
+
+def test_ranker_diagnostics_show_rank_metrics_and_winner_counts():
+    app = page("recommender")
+    app.toggle[0].set_value(True).run()
+    assert not app.exception
+    assert app.selectbox[1].options == ["Top-1", "Regret"]
+    assert "RMSE" not in app.dataframe[0].value
+    app.radio[0].set_value("Grid scores").run()
+    assert not app.exception and len(app.dataframe[1].value) == 20
+    app.radio[0].set_value("Winner recall").run()
+    assert not app.exception and len(app.dataframe[1].value) == 20

@@ -58,3 +58,59 @@ def test_saved_choices_and_outer_performance_match_published_experiment():
     assert summary.loc["fixed", "regret"] == pytest.approx(0.01690493459685517)
     pd.testing.assert_frame_equal(reports["summary"], read("summary"), atol=1e-7)
     assert read("curves").groupby("fold").size().tolist() == [500] * 5
+
+
+def test_ranker_metrics_exclude_ties_from_recall_and_weight_families():
+    # One unique win per model plus a tied task. Always choose the first model.
+    actual = np.vstack([np.eye(5), np.ones(5)])
+    rows = pd.DataFrame({"task_id": np.repeat(range(6), 5), GROUP: np.repeat(list("aabcde"), 5),
+                         "macro_f1": actual.ravel()})
+    recall, regret, top1 = tuning.performance(tuning.targets(rows), np.zeros(30), ranking=True)
+    assert recall == pytest.approx(1 / 5)
+    assert top1 == pytest.approx(1.5 / 5)
+    assert regret == pytest.approx(1 - top1)
+
+
+def test_ranker_grid_matches_independent_grouped_fits():
+    from xgboost import XGBRanker
+    from src.meta_evaluation.ranking import RANKER_PARAMETERS
+
+    rows = tuning.benchmark(ranking=True)
+    assert len(rows) == 800 and rows.macro_f1.notna().all()
+    inner = rows.loc[rows.fold != 1]
+    grid = {key: [tuning.FIXED[key]] for key in tuning.GRID}
+    scores = tuning.search(inner, 1, grid, ranking=True)
+    for n in tuning.ROUNDS:
+        expected = np.empty(len(inner))
+        for fold in inner.fold.unique():
+            test = inner.fold == fold
+            x, y, validation = tuning.matrices(inner, fold, ranking=True)
+            model = XGBRanker(**{**RANKER_PARAMETERS, "n_estimators": n})
+            model.fit(x, y, group=inner.loc[~test].groupby("task_id", sort=False).size().to_numpy())
+            expected[test] = model.predict(validation)
+        actual = scores.loc[scores.n_estimators.eq(n)].iloc[0]
+        assert (actual.macro_recall, actual.regret, actual.top1) == pytest.approx(
+            tuning.performance(tuning.targets(inner), expected, ranking=True))
+
+
+def test_ranker_selection_and_fixed_results():
+    def read(name):
+        return pd.read_csv(tuning.RANKER_OUTPUT / f"{name}.csv")
+
+    grid = read("inner_scores")
+    assert grid.groupby("outer_fold").size().tolist() == [540] * 5
+    selected = read("selected")
+    for fold, scores in grid.groupby("outer_fold"):
+        for method in ("top1", "regret", "macro_recall"):
+            choice = selected.loc[(selected.fold == fold) & (selected.method == method)]
+            picked = scores.merge(choice, on=list(tuning.FIXED), validate="one_to_one")
+            optimum = scores[method].min() if method == "regret" else scores[method].max()
+            assert picked[method].item() == pytest.approx(optimum)
+    reports = tuning.reports(read("predictions"), ranking=True)
+    summary = reports["summary"].set_index("method")
+    assert summary.tasks.eq(160).all() and summary.families.eq(137).all()
+    assert "rmse" not in summary
+    assert summary.loc["fixed", "regret"] == pytest.approx(0.0194870112466956)
+    assert summary.loc["fixed", "top1"] == pytest.approx(0.5012165450121654)
+    pd.testing.assert_frame_equal(reports["summary"], read("summary"), atol=1e-7)
+    assert read("curves").groupby("fold").size().tolist() == [500] * 5

@@ -330,12 +330,21 @@ def recommender_page():
 
 
 def tuning_panel():
-    directory = research.RESULTS / "tuning"
+    ranking = st.toggle("Inspect XGBRanker + Fisher", value=False)
+    directory = research.RESULTS / ("ranker_tuning" if ranking else "tuning")
     names = {"fixed": "Current settings", "rmse": "Tuned for RMSE", "regret": "Tuned for regret"}
+    names.update({"fixed": "Fixed settings", "top1": "Tuned for top-1", "macro_recall": "Tuned for macro recall"})
     results = read(directory / "summary.csv").set_index("method").rename(index=names)
-    st.write("We tested 540 settings inside each training fold. The current settings had the lowest "
-             "held-out regret. Tuning for prediction error slightly improved RMSE.")
-    st.dataframe(results[["rmse", "regret", "top1", "top3", "macro_recall", "worst_regret"]].rename(
+    if ranking:
+        st.write("XGBRanker + Fisher tested 540 settings per outer fold. The fixed ranker achieved the "
+                 "highest held-out top-1 and macro recall. Each classifier contributes equally to macro recall.")
+    else:
+        st.write("XGBRegressor + MI tested 540 settings per outer fold. The current settings had the lowest "
+                 "held-out regret. Tuning for prediction error slightly improved RMSE.")
+    fields = ["regret", "top1", "top3", "macro_recall", "worst_regret"]
+    if not ranking:
+        fields.insert(0, "rmse")
+    st.dataframe(results[fields].rename(
         columns={"rmse": "RMSE", "regret": "Mean regret", "top1": "Top-1", "top3": "Top-3",
                  "macro_recall": "Macro recall", "worst_regret": "Worst regret"}).rename_axis("Selection"),
         column_config={name: st.column_config.NumberColumn(format="percent")
@@ -344,14 +353,15 @@ def tuning_panel():
     if view == "Learning curves":
         data = read(directory / "curves.csv")
         left, right = st.columns(2)
-        metric = left.selectbox("Measure", ["RMSE", "MAE", "Regret", "Top-1"])
+        measures = ["Top-1", "Regret"] if ranking else ["RMSE", "MAE", "Regret", "Top-1"]
+        metric = left.selectbox("Measure", measures)
         fold = right.selectbox("Outer fold", ["Mean of folds", 1, 2, 3, 4, 5])
         if fold == "Mean of folds":
             data = data.groupby("round", as_index=False).mean()
         else:
             data = data.loc[data.fold == fold]
         key = metric.lower().replace("-", "")
-        if metric in ("RMSE", "MAE"):
+        if ranking or metric in ("RMSE", "MAE"):
             data = data.rename(columns={f"train_{key}": "Training", f"heldout_{key}": "Held-out"})
             series = ["Training", "Held-out"]
         else:
@@ -364,11 +374,14 @@ def tuning_panel():
             tooltip=["Data:N", "round:Q", alt.Tooltip("score:Q", title=metric, format=".5f")])
         marker = alt.Chart(pd.DataFrame({"round": [100]})).mark_rule(color=GRAY, strokeDash=[5, 4]).encode(x="round:Q")
         st.altair_chart((line + marker).properties(height=300), width="stretch")
-        st.caption("Current settings extended to 500 rounds. The dashed line marks 100 trees. "
+        st.caption("Fixed settings extended to 500 rounds. The dashed line marks 100 trees. "
                    "The fold mean weights each fold equally. These curves did not guide tuning.")
     elif view == "Grid scores":
         grid = read(directory / "inner_scores.csv")
-        metric = st.selectbox("Inner validation loss", ["regret", "rmse"], format_func=str.upper)
+        options = ["top1", "regret", "macro_recall"] if ranking else ["regret", "rmse"]
+        labels = {"top1": "Top-1", "regret": "Regret", "macro_recall": "Macro recall", "rmse": "RMSE"}
+        metric = st.selectbox("Inner validation metric", options, format_func=labels.get)
+        minimize = metric in ("regret", "rmse")
         for field, title in (("max_depth", "Tree depth"), ("min_child_weight", "Minimum child weight")):
             cells = grid.groupby([field, "learning_rate" if field == "max_depth" else "reg_lambda"],
                                  as_index=False)[metric].mean()
@@ -378,12 +391,14 @@ def tuning_panel():
                 y=alt.Y(row, type="ordinal", title="Learning rate" if row == "learning_rate" else "L2 penalty"),
                 tooltip=[field, row, metric])
             heat = base.mark_rect().encode(color=alt.Color(metric, type="quantitative", title=None,
-                                                          scale=alt.Scale(scheme="blues", reverse=True)))
+                                                          scale=alt.Scale(scheme="blues", reverse=minimize)))
+            middle = (cells[metric].min() + cells[metric].max()) / 2
+            dark = alt.datum[metric] < middle if minimize else alt.datum[metric] > middle
             labels = base.mark_text().encode(text=alt.Text(metric, type="quantitative", format=".4f"),
-                color=alt.condition(alt.datum[metric] < (cells[metric].min() + cells[metric].max()) / 2,
+                color=alt.condition(dark,
                                     alt.value("white"), alt.value("#15283c")))
             st.altair_chart((heat + labels).properties(height=145), width="stretch")
-        st.caption("Darker cells show lower inner validation loss averaged over other settings and outer folds.")
+        st.caption("Darker cells show better inner validation results averaged over other settings and outer folds.")
         st.dataframe(read(directory / "selected.csv").replace({"method": names}), hide_index=True)
     else:
         recall = read(directory / "winner_recall.csv").replace({"method": names, "algorithm": MODEL_NAMES})
@@ -393,7 +408,11 @@ def tuning_panel():
             color=alt.Color("method:N", title=None),
             tooltip=["algorithm", "method", "unique_wins", "recovered", "recommended"]
         ).properties(height=320), width="stretch")
-        st.caption("All three configurations missed every unique win by KNN, logistic regression and decision tree.")
+        st.caption("Recall counts only tasks with one outright winner. Recommendations include all complete tasks.")
+        st.dataframe(recall, hide_index=True, column_config={
+            "recall": st.column_config.NumberColumn("Recall", format="percent"),
+            "algorithm": "Classifier", "method": "Selection", "unique_wins": "Unique wins",
+            "recommended": "Recommendations", "recovered": "Wins recovered"})
 
 
 def filtered(table):
