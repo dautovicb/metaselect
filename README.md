@@ -76,6 +76,8 @@ Run `python -m src.meta_evaluation.tuning --jobs 5` to compare the fixed model w
 
 Run `python -m src.meta_evaluation.tuning --ranker --jobs 5` to repeat the grid search for XGBRanker with Fisher scores. The [ranker comparison](results/ranker_tuning/README.md) evaluates top-1, regret and macro winner recall as separate selection objectives.
 
+Run `python -m src.meta_evaluation.tuning --fisher --jobs 5` for the [XGBRegressor + Fisher experiment](results/fisher_tuning/README.md). It adds top-three coverage as a tuning objective and compares three-classifier shortlists with Most Frequent using measured fit times.
+
 ## Extract landmark features
 
 Run from the project root. The first run may download datasets from OpenML. The command reuses `data/cache/openml` by default. Pass `--cache-dir PATH` to use an existing cache elsewhere.

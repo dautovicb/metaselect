@@ -114,3 +114,45 @@ def test_ranker_selection_and_fixed_results():
     assert summary.loc["fixed", "top1"] == pytest.approx(0.5012165450121654)
     pd.testing.assert_frame_equal(reports["summary"], read("summary"), atol=1e-7)
     assert read("curves").groupby("fold").size().tolist() == [500] * 5
+
+
+def test_top_three_handles_partial_tasks_ties_and_family_weights():
+    # Tied predictions keep the first three algorithms. A tied actual winner counts.
+    rows = pd.DataFrame({"task_id": np.repeat(range(4), 5), GROUP: np.repeat(list("aabc"), 5),
+                         "macro_f1": [0, 0, 1, 1, 0, 0, 0, 0, 1, 0,
+                                      0, 0, 0, 0, 1, 1, 0, 0, 0, np.nan]})
+    assert tuning.top_three(tuning.targets(rows), np.zeros(20)) == pytest.approx(.25)
+
+
+def test_fisher_search_and_shortlists_match_published_results():
+    from src.meta_evaluation.shortlists import compare_shortlists
+
+    def read(name):
+        return pd.read_csv(tuning.FISHER_OUTPUT / f"{name}.csv")
+
+    grid, selected = read("inner_scores"), read("selected")
+    assert grid.groupby("outer_fold").size().tolist() == [540] * 5
+    for fold, scores in grid.groupby("outer_fold"):
+        for method in tuning.FISHER_METHODS[1:]:
+            choice = selected.loc[(selected.fold == fold) & (selected.method == method)]
+            picked = scores.merge(choice, on=list(tuning.FIXED), validate="one_to_one")
+            optimum = scores[method].min() if method in ("rmse", "regret") else scores[method].max()
+            assert picked[method].item() == pytest.approx(optimum)
+    rows = tuning.benchmark(fisher=True)
+    assert set(tuning.FISHER_COLUMNS).issubset(rows.columns)
+    assert not set(tuning.MI_COLUMNS).intersection(rows.columns)
+    predictions = read("predictions")
+    summary = tuning.reports(predictions, fisher=True)["summary"].set_index("method")
+    assert summary.measured.eq(823).all() and summary.tasks.eq(160).all()
+    assert summary.loc["fixed", "top3"] == pytest.approx(0.867396593673966)
+    assert summary.loc["fixed", "regret"] == pytest.approx(0.02323765203991163)
+    reports = compare_shortlists(rows, predictions)
+    costs = reports["shortlist_summary"].set_index("method")
+    np.testing.assert_allclose(costs.loc[summary.index, "top3"], summary.top3)
+    details = reports["shortlists"]
+    assert details.shortlist_seconds.between(0, details.all_seconds).all()
+    baseline = pd.read_csv(tuning.ROOT / "results/baseline/per_split.csv").query("method == 'most_frequent'")
+    check = details.loc[details.method == "most_frequent"].merge(baseline, on=tuning.SPLIT, validate="one_to_one")
+    assert len(check) == 160 and check.top3_x.eq(check.top3_y).all()
+    assert check["first"].eq(check.recommendation).all()
+    pd.testing.assert_frame_equal(reports["shortlist_summary"], read("shortlist_summary"), atol=1e-7)

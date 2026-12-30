@@ -330,14 +330,22 @@ def recommender_page():
 
 
 def tuning_panel():
-    ranking = st.toggle("Inspect XGBRanker + Fisher", value=False)
-    directory = research.RESULTS / ("ranker_tuning" if ranking else "tuning")
-    names = {"fixed": "Current settings", "rmse": "Tuned for RMSE", "regret": "Tuned for regret"}
-    names.update({"fixed": "Fixed settings", "top1": "Tuned for top-1", "macro_recall": "Tuned for macro recall"})
+    experiments = {"XGBRegressor + MI": "tuning", "XGBRanker + Fisher": "ranker_tuning",
+                   "XGBRegressor + Fisher": "fisher_tuning"}
+    model = st.selectbox("Tuning experiment", list(experiments))
+    directory = research.RESULTS / experiments[model]
+    ranking = model == "XGBRanker + Fisher"
+    fisher = model == "XGBRegressor + Fisher"
+    names = {"fixed": "Fixed settings", "rmse": "Tuned for RMSE", "regret": "Tuned for regret",
+             "top1": "Tuned for top-1", "top3": "Tuned for top-3", "macro_recall": "Tuned for macro recall",
+             "most_frequent": "Most frequent winner"}
     results = read(directory / "summary.csv").set_index("method").rename(index=names)
     if ranking:
         st.write("XGBRanker + Fisher tested 540 settings per outer fold. The fixed ranker achieved the "
                  "highest held-out top-1 and macro recall. Each classifier contributes equally to macro recall.")
+    elif fisher:
+        st.write("The fixed Fisher regressor had the highest top-3 coverage. Tuning for macro recall "
+                 "recovered more unique KNN and logistic regression wins but increased mean regret.")
     else:
         st.write("XGBRegressor + MI tested 540 settings per outer fold. The current settings had the lowest "
                  "held-out regret. Tuning for prediction error slightly improved RMSE.")
@@ -349,11 +357,16 @@ def tuning_panel():
                  "macro_recall": "Macro recall", "worst_regret": "Worst regret"}).rename_axis("Selection"),
         column_config={name: st.column_config.NumberColumn(format="percent")
                        for name in ("Top-1", "Top-3", "Macro recall")})
-    view = st.radio("Explore", ["Learning curves", "Grid scores", "Winner recall"], horizontal=True)
+    views = ["Learning curves", "Grid scores", "Winner recall"]
+    if fisher:
+        views.append("Shortlists")
+    view = st.radio("Explore", views, horizontal=True)
     if view == "Learning curves":
         data = read(directory / "curves.csv")
         left, right = st.columns(2)
         measures = ["Top-1", "Regret"] if ranking else ["RMSE", "MAE", "Regret", "Top-1"]
+        if fisher:
+            measures.append("Top-3")
         metric = left.selectbox("Measure", measures)
         fold = right.selectbox("Outer fold", ["Mean of folds", 1, 2, 3, 4, 5])
         if fold == "Mean of folds":
@@ -378,8 +391,8 @@ def tuning_panel():
                    "The fold mean weights each fold equally. These curves did not guide tuning.")
     elif view == "Grid scores":
         grid = read(directory / "inner_scores.csv")
-        options = ["top1", "regret", "macro_recall"] if ranking else ["regret", "rmse"]
-        labels = {"top1": "Top-1", "regret": "Regret", "macro_recall": "Macro recall", "rmse": "RMSE"}
+        options = [name for name in ("top3", "top1", "regret", "macro_recall", "rmse") if name in grid]
+        labels = {"top3": "Top-3", "top1": "Top-1", "regret": "Regret", "macro_recall": "Macro recall", "rmse": "RMSE"}
         metric = st.selectbox("Inner validation metric", options, format_func=labels.get)
         minimize = metric in ("regret", "rmse")
         for field, title in (("max_depth", "Tree depth"), ("min_child_weight", "Minimum child weight")):
@@ -400,6 +413,23 @@ def tuning_panel():
             st.altair_chart((heat + labels).properties(height=145), width="stretch")
         st.caption("Darker cells show better inner validation results averaged over other settings and outer folds.")
         st.dataframe(read(directory / "selected.csv").replace({"method": names}), hide_index=True)
+    elif view == "Shortlists":
+        costs = read(directory / "shortlist_summary.csv").set_index("method").rename(index=names)
+        st.caption("A hit means at least one of the three recommended classifiers won. "
+                   "Coverage weights families equally. Fit savings compare the three models with all five.")
+        st.dataframe(costs[["hits", "top3", "family_mean_saved", "total_fraction_saved"]].rename(
+            columns={"hits": "Hits out of 160", "top3": "Top-3", "family_mean_saved": "Mean savings by family",
+                     "total_fraction_saved": "Total time saved"}).rename_axis("Selection"),
+            column_config={key: st.column_config.NumberColumn(format="percent")
+                           for key in ("Top-3", "Mean savings by family", "Total time saved")})
+        st.caption("Savings use recorded sequential fit times. They exclude prediction, recommendation "
+                   "and any extra validation needed to choose among the three.")
+        counts = read(directory / "shortlist_recall.csv").replace({"method": names, "algorithm": MODEL_NAMES})
+        counts["coverage"] = counts.recovered / counts.unique_wins
+        st.dataframe(counts, hide_index=True, column_config={
+            "coverage": st.column_config.NumberColumn("Top-3 recall", format="percent"),
+            "algorithm": "Classifier", "method": "Selection", "unique_wins": "Unique wins",
+            "included": "Shortlisted", "recovered": "Wins covered"})
     else:
         recall = read(directory / "winner_recall.csv").replace({"method": names, "algorithm": MODEL_NAMES})
         st.altair_chart(alt.Chart(recall).mark_bar().encode(

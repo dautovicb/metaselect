@@ -25,19 +25,27 @@ ROUNDS = (50, 100, 200, 400)
 FIXED = dict(n_estimators=100, max_depth=3, learning_rate=0.05, min_child_weight=1, reg_lambda=1)
 WIDTH = len(ALGORITHMS)
 OUTPUT = ROOT / "results/tuning"
+FISHER_OUTPUT = ROOT / "results/fisher_tuning"
+FISHER_METHODS = ("fixed", "rmse", "regret", "top1", "top3", "macro_recall")
 RANKER_OUTPUT = ROOT / "results/ranker_tuning"
 RANKER_METHODS = ("fixed", "top1", "regret", "macro_recall")
 REGRESSOR_METHODS = ("fixed", "rmse", "regret")
 
 
-def benchmark(*, ranking=False):
+def methods(ranking, fisher):
+    if ranking:
+        return RANKER_METHODS
+    return FISHER_METHODS if fisher else REGRESSOR_METHODS
+
+
+def benchmark(*, ranking=False, fisher=False):
     plan = pd.read_csv(ROOT / "results/baseline/folds.csv")
     validate_plan(plan, 5)
     table = load_published_table(DATA_DIR).drop(columns="batch_id")
     info = pd.read_csv(DATA_DIR / "supervised_features.csv")
     if not info[SPLIT].sort_values(SPLIT, ignore_index=True).equals(plan[SPLIT]):
         raise ValueError("Expected one supervised feature row per split")
-    columns = FISHER_COLUMNS if ranking else MI_COLUMNS
+    columns = FISHER_COLUMNS if ranking or fisher else MI_COLUMNS
     rows, _ = candidate_rows(plan, table.merge(info[SPLIT + columns], on=SPLIT, validate="many_to_one"))
     if ranking:
         rows = rows.loc[rows.groupby(SPLIT).macro_f1.transform("count").eq(WIDTH)]
@@ -46,11 +54,11 @@ def benchmark(*, ranking=False):
     return rows
 
 
-def matrices(rows, fold, *, ranking=False):
+def matrices(rows, fold, *, ranking=False, fisher=False):
     """Fit preprocessing on measured training rows and retain five-row validation blocks."""
     test = rows.fold.eq(fold)
     train = ~test & rows.macro_f1.notna()
-    columns = FISHER_COLUMNS if ranking else MI_COLUMNS
+    columns = FISHER_COLUMNS if ranking or fisher else MI_COLUMNS
     x = rows[FEATURE_COLUMNS + columns].replace([np.inf, -np.inf], np.nan)
     a, b = preprocess(x.loc[train], x.loc[test])
     identity = pd.get_dummies(rows.algorithm, dtype=float)[list(ALGORITHMS)]
@@ -100,7 +108,16 @@ def fit_model(x, y, params, *, ranking):
     return XGBRegressor(**{**PARAMETERS, **params}).fit(x, y)
 
 
-def score_config(params, folds, target, rounds, ranking):
+def top_three(target, predictions):
+    actual, complete, weights = target
+    scores = actual.reshape(-1, WIDTH)[complete]
+    estimates = predictions.reshape(-1, WIDTH)[complete]
+    order = np.argsort(-estimates, axis=1, kind="stable")[:, :3]
+    selected = np.take_along_axis(scores, order, axis=1)
+    return weights @ (selected.max(axis=1) == scores.max(axis=1))
+
+
+def score_config(params, folds, target, rounds, ranking, fisher):
     # With fixed learning rate and no early stopping, shorter models are exact prefixes.
     predictions = np.empty((len(rounds), len(target[0])))
     for indices, (x, y, validation) in folds:
@@ -111,16 +128,20 @@ def score_config(params, folds, target, rounds, ranking):
     for n, estimates in zip(rounds, predictions, strict=True):
         value, regret, top1 = performance(target, estimates, ranking=ranking)
         metrics = dict(macro_recall=value, top1=top1) if ranking else dict(rmse=value)
+        if fisher:
+            recall, _, _ = performance(target, estimates, ranking=True)
+            metrics.update(top1=top1, top3=top_three(target, estimates), macro_recall=recall)
         records.append(dict(**params, n_estimators=n, **metrics, regret=regret))
     return records
 
 
-def search(rows, jobs, grid=GRID, rounds=ROUNDS, *, ranking=False):
+def search(rows, jobs, grid=GRID, rounds=ROUNDS, *, ranking=False, fisher=False):
     """Each remaining outer fold serves once as the inner validation fold."""
-    folds = [(rows.fold.eq(fold).to_numpy(), matrices(rows, fold, ranking=ranking)) for fold in sorted(rows.fold.unique())]
+    folds = [(rows.fold.eq(fold).to_numpy(), matrices(rows, fold, ranking=ranking, fisher=fisher))
+             for fold in sorted(rows.fold.unique())]
     target = targets(rows)
     batches = Parallel(n_jobs=jobs)(
-        delayed(score_config)(dict(zip(grid, values, strict=True)), folds, target, rounds, ranking)
+        delayed(score_config)(dict(zip(grid, values, strict=True)), folds, target, rounds, ranking, fisher)
         for values in product(*grid.values())
     )
     return pd.DataFrame([record for batch in batches for record in batch])
@@ -134,11 +155,11 @@ def select(grid, objective):
     return {key: grid.at[winner, key].item() for key in FIXED}
 
 
-def run_search(rows, jobs, output, *, ranking=False):
+def run_search(rows, jobs, output, *, ranking=False, fisher=False):
     output.mkdir(parents=True, exist_ok=True)
     grids = []
     for fold in sorted(rows.fold.unique()):
-        scores = search(rows.loc[rows.fold.ne(fold)], jobs, ranking=ranking)
+        scores = search(rows.loc[rows.fold.ne(fold)], jobs, ranking=ranking, fisher=fisher)
         grids.append(scores.assign(outer_fold=fold))
         print(f"Scored {len(scores)} configurations for outer fold {fold}", flush=True)
     grid = pd.concat(grids, ignore_index=True)
@@ -146,7 +167,7 @@ def run_search(rows, jobs, output, *, ranking=False):
     return grid
 
 
-def learning_curve(x, y, validation, heldout, rounds=500):
+def learning_curve(x, y, validation, heldout, rounds=500, *, fisher=False):
     """Diagnostic only. No outer-fold outcome is used to select parameters."""
     target = targets(heldout)
     observed = np.isfinite(target[0])
@@ -161,6 +182,8 @@ def learning_curve(x, y, validation, heldout, rounds=500):
                           **{f"{name}_{metric}": history[key][metric][i]
                              for name, key in (("train", "validation_0"), ("heldout", "validation_1"))
                              for metric in ("rmse", "mae")}))
+        if fisher:
+            curve[-1]["top3"] = top_three(target, estimates)
     return pd.DataFrame(curve)
 
 
@@ -176,17 +199,17 @@ def ranker_curve(x, y, validation, training, heldout, rounds=500):
     return curve
 
 
-def evaluate(rows, grid, *, ranking=False):
+def evaluate(rows, grid, *, ranking=False, fisher=False):
     predictions, selected, curves = [], [], []
     for fold, inner in grid.groupby("outer_fold"):
-        x, y, validation = matrices(rows, fold, ranking=ranking)
+        x, y, validation = matrices(rows, fold, ranking=ranking, fisher=fisher)
         test = rows.loc[rows.fold.eq(fold)]
         if ranking:
             curve = ranker_curve(x, y, validation, rows.loc[rows.fold.ne(fold)], test)
         else:
-            curve = learning_curve(x, y, validation, test)
+            curve = learning_curve(x, y, validation, test, fisher=fisher)
         curves.append(curve.assign(fold=fold))
-        for method in (RANKER_METHODS if ranking else REGRESSOR_METHODS):
+        for method in methods(ranking, fisher):
             params = FIXED if method == "fixed" else select(inner, method)
             model = fit_model(x, y, params, ranking=ranking)
             selected.append(dict(fold=fold, method=method, **params))
@@ -197,9 +220,9 @@ def evaluate(rows, grid, *, ranking=False):
                 curves=pd.concat(curves, ignore_index=True))
 
 
-def reports(predictions, *, ranking=False):
+def reports(predictions, *, ranking=False, fisher=False):
     summaries, recalls, splits, families = [], [], [], {}
-    for method in (RANKER_METHODS if ranking else REGRESSOR_METHODS):
+    for method in methods(ranking, fisher):
         rows = predictions.loc[predictions.method == method]
         scores = rows.pivot(index=SPLIT, columns="algorithm", values="macro_f1")[list(ALGORITHMS)].dropna()
         column = "ranking_score" if ranking else "predicted_macro_f1"
@@ -231,13 +254,19 @@ def reports(predictions, *, ranking=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--jobs", type=int, default=1, help="Parallel grid workers")
-    parser.add_argument("--ranker", action="store_true", help="Tune XGBRanker with Fisher features")
+    experiment = parser.add_mutually_exclusive_group()
+    experiment.add_argument("--fisher", action="store_true", help="Tune XGBRegressor with Fisher features")
+    experiment.add_argument("--ranker", action="store_true", help="Tune XGBRanker with Fisher features")
     args = parser.parse_args()
-    output = RANKER_OUTPUT if args.ranker else OUTPUT
-    rows = benchmark(ranking=args.ranker)
-    grid = run_search(rows, args.jobs, output, ranking=args.ranker)
-    results = evaluate(rows, grid, ranking=args.ranker)
-    results.update(reports(results["predictions"], ranking=args.ranker))
+    output = RANKER_OUTPUT if args.ranker else FISHER_OUTPUT if args.fisher else OUTPUT
+    options = dict(ranking=args.ranker, fisher=args.fisher)
+    rows = benchmark(**options)
+    grid = run_search(rows, args.jobs, output, **options)
+    results = evaluate(rows, grid, **options)
+    results.update(reports(results["predictions"], **options))
+    if args.fisher:
+        from .shortlists import compare_shortlists
+        results.update(compare_shortlists(rows, results["predictions"]))
     for name, frame in results.items():
         frame.to_csv(output / f"{name}.csv", index=False)
     print(results["summary"].to_string(index=False))

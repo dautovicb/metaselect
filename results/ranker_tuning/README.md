@@ -37,6 +37,6 @@ The diagnostic curves extend the fixed ranker to 500 rounds. From round 100 to 5
 
 ## Reproduction
 
-Run `python -m src.meta_evaluation.tuning --ranker --jobs 5` offline. On **Recommenders**, open **Grid search and training diagnostics** and turn on **Inspect XGBRanker + Fisher**.
+Run `python -m src.meta_evaluation.tuning --ranker --jobs 5` offline. On **Recommenders**, open **Grid search and training diagnostics** and choose **XGBRanker + Fisher**.
 
 See the [summary](summary.csv), [winner counts](winner_recall.csv), [inner grid scores](inner_scores.csv), [selected parameters](selected.csv), [outer predictions](predictions.csv), [per-task results](per_split.csv) and [learning curves](curves.csv).
