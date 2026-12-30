@@ -1,3 +1,5 @@
+import json
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -72,6 +74,16 @@ def test_estimate_only_and_reference_change_do_not_train_classifiers(monkeypatch
     assert not app.exception
     ranking = app.dataframe[-1].value
     assert ranking.estimated_fit_seconds.gt(0).all()
+    assert ranking.predicted_macro_f1.between(0, 100).all()
+    assert ranking.predicted_macro_f1.is_monotonic_decreasing
+    assert not app.number_input
+    assert "Best performance · Best trade-off" in [item.value for item in app.caption]
+    assert [item.value for item in app.markdown].count("**XGBoost**") == 1
+    charts = [json.loads(chart.proto.spec)["layer"][0]["encoding"] for chart in app.get("vega_lite_chart")]
+    assert [chart["x"]["field"] for chart in charts] == ["predicted_macro_f1", "estimated_fit_seconds"]
+    assert charts[0]["y"]["sort"] == charts[1]["y"]["sort"]
+    assert len(charts[0]["y"]["sort"]) == 5
+    monkeypatch.setattr(automl, "rank_algorithms", unexpected)
     assert ranking["Training time vs reference"].str.endswith("less").all()
     app.selectbox[1].select("xgboost").run()
     assert not app.exception
@@ -102,6 +114,17 @@ def test_incomplete_run_can_still_compare_successful_fits(monkeypatch):
     app.selectbox[1].select("random_forest").run()
     assert not app.exception and len(calls) == 1
     measured = next(t.value for t in app.dataframe if "fit_seconds" in t.value)
+    assert measured.macro_f1.dropna().eq(100).all()
+    assert measured.loc[measured.algorithm == "xgboost", "macro_f1"].isna().all()
+    estimates = app.dataframe[1].value.set_index("algorithm")
+    for key in ("predicted_macro_f1", "estimated_fit_seconds"):
+        pd.testing.assert_series_equal(measured.set_index("algorithm")[key].sort_index(),
+                                       estimates[key].sort_index())
+    charts = [json.loads(chart.proto.spec)["layer"][0]["encoding"]
+              for chart in app.get("vega_lite_chart")[2:4]]
+    assert [chart["x"]["field"] for chart in charts] == ["macro_f1", "fit_seconds"]
+    assert charts[0]["y"]["sort"] == charts[1]["y"]["sort"]
+    assert "XGBoost" not in charts[0]["y"]["sort"]
     comparison = measured.set_index("algorithm")["Training time vs reference"]
     assert comparison["knn"] == "50.0% less"
     assert comparison["xgboost"] == "Unavailable"

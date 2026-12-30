@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 import numpy as np
 import pandas as pd
 from sklearn.metrics import accuracy_score, precision_recall_fscore_support
-from xgboost import XGBRanker
+from xgboost import XGBRegressor
 
 from .benchmark import ALGORITHMS
 from .benchmark.execution import run_worker
@@ -15,10 +15,12 @@ from .benchmark.memory import check_matrix
 from .datasets.splits import split_dataset
 from .meta_evaluation import preprocess
 from .meta_evaluation.metrics import candidate_order
-from .meta_evaluation.ranking import RANKER_PARAMETERS
+from .meta_evaluation.regression import PARAMETERS
 from .meta_evaluation.training_time import predict_seconds
 from .meta_features import FEATURE_COLUMNS, extract_meta_features
+from .supervised_features import MI_COLUMNS, extract_supervised_features
 
+QUALITY_COLUMNS = FEATURE_COLUMNS + MI_COLUMNS
 MAX_CLASSES = 50
 
 
@@ -32,33 +34,45 @@ def prepare(data, target, categorical, ignored=()):
         raise ValueError(f"{target} has {y.nunique()} classes. Pick a target with at most {MAX_CLASSES}.")
     train, test, _, _ = split_dataset(X, y)
     check_matrix(X, train, categorical)
-    # the ranker learned from training rows only, so describe the upload the same way.
-    features = extract_meta_features(X.iloc[train], y.iloc[train], categorical_columns=categorical)
+    X_train, y_train = X.iloc[train], y.iloc[train]
+    features = extract_meta_features(X_train, y_train, categorical_columns=categorical)
+    supervised = extract_supervised_features(X_train, y_train, categorical_columns=categorical)
+    features.update({name: supervised[name] for name in MI_COLUMNS})
     return X, y, train.tolist(), test.tolist(), features
 
 
 def rank_algorithms(features, table):
-    """Fit the ranker on past datasets and return its scores for a new one, best first."""
-    # each query needs all five scores, as in evaluate_ranking.
-    complete = table.groupby("task_id")["macro_f1"].transform("count").eq(len(ALGORITHMS))
-    rows = table[complete]
+    """Predict macro-F1 and fit time independently, keeping measured partial tasks."""
+    rows = table.loc[table.status.eq("ok") & table.macro_f1.between(0, 1)]
     new = pd.DataFrame([features] * len(ALGORITHMS))
-    x_train, x_new = preprocess(rows[FEATURE_COLUMNS], new[FEATURE_COLUMNS])
-    names = pd.get_dummies(rows["algorithm"], dtype=float)[list(ALGORITHMS)]
-    model = XGBRanker(**RANKER_PARAMETERS)
-    groups = rows.groupby("task_id", sort=False).size()
-    model.fit(np.column_stack((x_train, names)), rows["macro_f1"], group=groups)
-    scores = model.predict(np.column_stack((x_new, np.eye(len(ALGORITHMS)))))
-    order = candidate_order(scores)
     new["algorithm"] = ALGORITHMS
+    x_train, x_new = preprocess(rows[QUALITY_COLUMNS], new[QUALITY_COLUMNS])
+    names = pd.get_dummies(rows["algorithm"], dtype=float)[list(ALGORITHMS)]
+    model = XGBRegressor(**PARAMETERS)
+    model.fit(np.column_stack((x_train, names)), rows["macro_f1"])
+    scores = model.predict(np.column_stack((x_new, np.eye(len(ALGORITHMS))))).astype(float)
+    order = candidate_order(scores)
     seconds = predict_seconds(table, new)
     return pd.DataFrame({"rank": range(1, len(order) + 1), "algorithm": np.array(ALGORITHMS)[order],
-                         "ranking_score": scores[order], "estimated_fit_seconds": seconds[order]})
+                         "predicted_macro_f1": scores[order].clip(0, 1),
+                         "estimated_fit_seconds": seconds[order]})
+
+
+def recommendations(ranking, tolerance_pp=2.0):
+    """Choose from quality-ranked candidates, breaking time ties by quality."""
+    if not 0 <= tolerance_pp <= 100:
+        raise ValueError("Tolerance must be between 0 and 100 percentage points")
+    best = ranking.iloc[0]
+    gap = 100 * (best.predicted_macro_f1 - ranking.predicted_macro_f1)
+    eligible = ranking.loc[gap <= tolerance_pp + 1e-10]
+    fastest = ranking.loc[ranking.estimated_fit_seconds.idxmin()]
+    tradeoff = eligible.loc[eligible.estimated_fit_seconds.idxmin()]
+    return best, fastest, tradeoff
 
 
 def unusual_features(features, table):
-    """List meta-features outside the range the ranker has seen."""
-    return [name for name in FEATURE_COLUMNS
+    """List meta-features outside the range the regressor has seen."""
+    return [name for name in QUALITY_COLUMNS
             if features[name] < table[name].min() or features[name] > table[name].max()]
 
 

@@ -6,13 +6,16 @@ import streamlit as st
 
 from src import automl
 from src.benchmark import ALGORITHMS, ROOT
-from src.meta_dataset import DATA_DIR
+from src.meta_dataset import DATA_DIR, SPLIT
 from src.meta_evaluation.training_time import time_savings
+from src.supervised_features import MI_COLUMNS
 
 REPORTS = ROOT / "results/baseline"
 EXAMPLE = ROOT / "examples/titanic.csv"
 TIMEOUT = 60
 BLUE, GRAY = "#338ced", "#9c9c9c"
+MODEL_NAMES = {"xgboost": "XGBoost", "knn": "KNN", "logistic_regression": "Logistic regression",
+               "random_forest": "Random forest", "decision_tree": "Decision tree"}
 METRICS = {"regret": "Mean regret (lower is better)", "top1": "Top-1 (higher is better)",
            "top3": "Top-3 (higher is better)", "ndcg": "NDCG (higher is better)"}
 
@@ -20,6 +23,13 @@ METRICS = {"regret": "Mean regret (lower is better)", "top1": "Top-1 (higher is 
 @st.cache_data
 def read(path):
     return pd.read_csv(path)
+
+
+@st.cache_data
+def recommendation_history():
+    table = read(DATA_DIR / "meta_dataset.csv")
+    information = read(DATA_DIR / "supervised_features.csv")
+    return table.merge(information[SPLIT + MI_COLUMNS], on=SPLIT, how="left", validate="many_to_one")
 
 
 def bars(data, value, name, title):
@@ -53,7 +63,7 @@ def show_times(rows, column, reference, recommended):
     estimated = column == "estimated_fit_seconds"
     label = "Estimated" if estimated else "Measured"
     baseline, savings = time_savings(rows.set_index("algorithm")[column], reference)
-    against = reference or "all five models in sequence"
+    against = MODEL_NAMES.get(reference, "all five models in sequence")
     if pd.isna(baseline):
         st.caption(f"{label} comparison unavailable because fit time is missing for the reference.")
     else:
@@ -61,14 +71,20 @@ def show_times(rows, column, reference, recommended):
         if pd.isna(delta) or recommended == reference:
             st.write(f"{label} reference time for {against} · {baseline:.3f} s")
         elif abs(delta) < 0.05:
-            st.write(f"**{recommended}** · {label.lower()} training time is about the same "
+            st.write(f"**{MODEL_NAMES[recommended]}** · {label.lower()} training time is about the same "
                      f"as {against} ({baseline:.3f} s).")
         else:
-            st.write(f"**{recommended}** · {label.lower()} training time is "
+            st.write(f"**{MODEL_NAMES[recommended]}** · {label.lower()} training time is "
                      f"**{relative_time(delta)}** than {against} ({baseline:.3f} s).")
     display = rows.copy()
+    for key in ("predicted_macro_f1", "macro_f1", "accuracy"):
+        if key in display:
+            display[key] = display[key] * 100
     display["Training time vs reference"] = display["algorithm"].map(savings).map(relative_time)
     st.dataframe(display, hide_index=True, column_config={
+        "predicted_macro_f1": st.column_config.NumberColumn("Predicted macro-F1", format="%.1f%%"),
+        "macro_f1": st.column_config.NumberColumn("Measured macro-F1", format="%.1f%%"),
+        "accuracy": st.column_config.NumberColumn("Accuracy", format="%.1f%%"),
         "estimated_fit_seconds": st.column_config.NumberColumn("Estimated fit (s)", format="%.3f"),
         "fit_seconds": st.column_config.NumberColumn("Measured fit (s)", format="%.3f"),
     })
@@ -83,11 +99,56 @@ def relative_time(percent):
     return f"{amount}% {'less' if percent > 0 else 'more'}"
 
 
+def performance_charts(rows, score, seconds):
+    """Keep the same classifier order across both axes, even for tied values."""
+    data = rows.copy()
+    data["Model"] = data.algorithm.map(MODEL_NAMES)
+    score_title = "Predicted macro-F1" if score == "predicted_macro_f1" else "Measured macro-F1"
+    time_title = "Estimated fit time" if seconds == "estimated_fit_seconds" else "Measured fit time"
+    base = alt.Chart(data).encode(
+        y=alt.Y("Model:N", sort=data.Model.tolist(), title=None, axis=alt.Axis(labelLimit=150)),
+        tooltip=["Model:N", alt.Tooltip(score, type="quantitative", title=score_title, format=".1%"),
+                 alt.Tooltip(seconds, type="quantitative", title=time_title + " (s)", format=".3f")],
+    )
+    left, right = st.columns(2)
+    for column, field, title, color, fmt, axis_fmt in (
+        (left, score, score_title + " · higher is better", BLUE, ".1%", ".0%"),
+        (right, seconds, time_title + " (s) · lower is better", "#0ea58c", ".3f", "~g"),
+    ):
+        scale = alt.Scale(domain=[0, 1]) if field == score else alt.Scale(zero=True)
+        chart = base.encode(x=alt.X(field, type="quantitative", scale=scale, title=None,
+                                    axis=alt.Axis(format=axis_fmt, tickCount=5)))
+        marks = chart.mark_bar(size=17, cornerRadiusEnd=4, color=color)
+        labels = chart.mark_text(align="left", dx=5, color="#888888", fontSize=12).encode(
+            text=alt.Text(field, type="quantitative", format=fmt))
+        column.altair_chart((marks + labels).properties(title=title, height=alt.Step(34),
+                                                       padding={"right": 60}), width="stretch")
+
+
 def show_ranking(run, table, reference):
     st.subheader("MetaSelect’s recommended ranking")
-    st.caption("Based on past datasets, our recommender predicts which algorithms will perform best on yours.")
-    rows = run["ranking"][["rank", "algorithm", "estimated_fit_seconds"]]
-    show_times(rows, "estimated_fit_seconds", reference, rows.iloc[0]["algorithm"])
+    rows = run["ranking"]
+    best, fastest, tradeoff = automl.recommendations(rows)
+    roles = {}
+    for title, pick in (("Best performance", best), ("Fastest fit", fastest), ("Best trade-off", tradeoff)):
+        roles.setdefault(pick.algorithm, []).append(title)
+    picks = rows.set_index("algorithm")
+    for column, (name, titles) in zip(st.columns(len(roles)), roles.items(), strict=True):
+        pick = picks.loc[name]
+        with column.container(border=True):
+            st.caption(" · ".join(titles))
+            st.markdown(f"**{MODEL_NAMES[name]}**")
+            st.write(f"{pick.predicted_macro_f1:.1%} macro-F1 · {pick.estimated_fit_seconds:.3f} s")
+    st.caption("Best trade-off is the fastest fit within 2 percentage points of the highest predicted macro-F1.")
+    if best.algorithm != tradeoff.algorithm:
+        saved = 100 * (1 - tradeoff.estimated_fit_seconds / best.estimated_fit_seconds)
+        gap = 100 * (best.predicted_macro_f1 - tradeoff.predicted_macro_f1)
+        st.write(f"Compared with **{MODEL_NAMES[best.algorithm]}**, **{MODEL_NAMES[tradeoff.algorithm]}** is predicted to use "
+                 f"**{relative_time(saved)}** training time with a macro-F1 gap of **{gap:.2f} percentage points**.")
+    performance_charts(rows, "predicted_macro_f1", "estimated_fit_seconds")
+    st.caption("Macro-F1 gives each class equal weight. Percentages estimate performance, "
+               "and measured scores can differ.")
+    show_times(rows, "estimated_fit_seconds", reference, best.algorithm)
     st.caption("Fit time includes preprocessing. It excludes prediction and worker startup. "
                "Estimates reflect benchmark hardware and successful fits. Local times can vary.")
     unusual = automl.unusual_features(run["features"], table)
@@ -98,20 +159,16 @@ def show_ranking(run, table, reference):
 def show_comparison(run, reference):
     st.subheader("Measured performance on your test data")
     result = automl.compare(run["outcomes"], run["ranking"])
-    estimates = run["ranking"].set_index("algorithm")["estimated_fit_seconds"]
-    result.insert(4, "estimated_fit_seconds", result["algorithm"].map(estimates))
+    estimates = run["ranking"].set_index("algorithm")
+    result.insert(2, "predicted_macro_f1", result["algorithm"].map(estimates["predicted_macro_f1"]))
+    result.insert(5, "estimated_fit_seconds", result["algorithm"].map(estimates["estimated_fit_seconds"]))
     show_times(result, "fit_seconds", reference, run["ranking"].iloc[0]["algorithm"])
     for name, outcome in run["outcomes"].items():
         if outcome["status"] != "ok":
             st.warning(f"{name}: {outcome['status']} during {outcome['stage']}. {outcome['error'][:300]}")
     done = result.dropna(subset=["macro_f1"])
     if len(done):
-        left, right = st.columns(2)
-        with left:
-            bars(done, "macro_f1", "algorithm", "Macro-F1")
-        base = time_chart(done, "predicted_rank")
-        right.altair_chart(base.mark_circle(size=110, color=BLUE)
-                           + base.mark_text(dy=-13, color="#808080").encode(text="algorithm"), width="stretch")
+        performance_charts(done, "macro_f1", "fit_seconds")
     return done["algorithm"].tolist()
 
 
@@ -179,7 +236,7 @@ def upload_page():
     categorical = [n for n in kept if n in text or n in codes]
     # changing any choice makes the old results wrong, so hide them.
     choice = (key, target, ignored, categorical)
-    table = read(DATA_DIR / "meta_dataset.csv")
+    table = recommendation_history()
     reference = st.selectbox("Compare training time against", [None, *ALGORITHMS],
                              format_func=lambda name: name or "All five models in sequence")
     with st.container(horizontal=True):
