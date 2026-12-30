@@ -1,10 +1,18 @@
-# MetaSelect
+# MetaSelect · Meta-learning for automatic model selection
 
-MetaSelect recommends a classifier for a new table. It uses results from 168 OpenML classification tasks to predict which of five algorithms will work best.
+**University of Sarajevo · Faculty of Electrical Engineering**<br>
+Machine Learning: Supervised Techniques · 2026/2027<br>
+Beriz Dautović, Ibrahim Čajlaković, Kerim Fetić and Nedžma Husić
 
-## Try the dashboard
+Which classifier should you try first on a new dataset? MetaSelect learns from **168 OpenML classification tasks** to recommend logistic regression, k-nearest neighbors, a decision tree, a random forest or XGBoost. Upload a labeled CSV to get a ranking, estimate fit times and check the recommendation against all five classifiers.
 
-Run these commands from the project root. We tested the project with Python 3.14.
+[Research findings](docs/experiments.md) · [Architecture](docs/architecture.md) · [Reproduction guide](docs/reproduction.md)
+
+![Titanic example showing the five ranked classifiers, estimated fit times and measured comparison](docs/assets/titanic.png)
+
+## Quick start
+
+From the project root, using Python 3.14 on macOS or Linux, run
 
 ```sh
 python -m venv .venv
@@ -13,46 +21,59 @@ python -m pip install -r requirements.txt
 python -m streamlit run app.py
 ```
 
-Choose [Titanic](examples/titanic.csv) for a quick run or [MiniBooNE](examples/miniboone.csv.gz) to compare training times on 130,064 particle events with 50 features. Both examples work offline. You can also upload a CSV and choose the column to predict.
+Choose **Titanic → Rank and compare** for a short demonstration. **Estimate only** skips fitting the five candidates. Both bundled examples run offline after installation. The [dashboard guide](docs/architecture.md) explains how to interpret the cards and run the larger MiniBooNE timing example.
 
-For the timing demo, select **MiniBooNE**, keep **All five models in sequence** and click **Rank and compare**. The app fits all five classifiers once and shows how much fit time you would have saved by fitting only the top recommendation. The comparison excludes recommendation, prediction and worker startup. This example allows up to ten minutes per classifier and excludes the MiniBooNE family from the models that predict rank, score and time.
+## Research questions and findings
 
-MiniBooNE comes from Byron Roe (2010), [UCI Machine Learning Repository](https://doi.org/10.24432/C5QC87), under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). We converted the original text file to compressed CSV, numbered the features and used the header counts to label 36,499 signal events (1) and 93,565 background events (0).
+Can dataset descriptors improve on always choosing the most frequent winner? Does directly ranking classifiers give better first choices than predicting their scores? How much training time could we avoid by fitting one classifier?
 
-**Estimate only** ranks the classifiers and estimates their training times without fitting them on your data. **Rank and compare** also trains all five on the same split so you can check the recommendation and compare estimated and measured times.
+We held out entire dataset families in five folds. **Regret** is the difference between the best measured macro-F1 and the selected classifier’s macro-F1. **Top-1** and **top-3** measure how often the recommendation or shortlist includes a winner. Each of the 137 families with complete comparisons receives equal weight.
 
-### Balance performance and training time
+| Recommender | Mean regret ↓ | Top-1 ↑ | Top-3 ↑ |
+|---|---:|---:|---:|
+| Most Frequent | 0.02733 | 41.85% | 86.50% |
+| XGBRegressor · original features | 0.02172 | 42.94% | 81.02% |
+| XGBRanker · original features | 0.02104 | 43.67% | 82.73% |
+| XGBRegressor · mutual information | **0.01690** | 47.93% | 80.17% |
+| XGBRanker · Fisher scores | 0.01949 | **50.12%** | 86.01% |
+| XGBRegressor · Fisher scores | 0.02324 | 45.62% | **86.74%** |
 
-The dashboard shows predicted macro-F1 as a percentage. A score of 80% represents macro-F1 of 0.80. Accuracy is a separate measurement, and the predictions do not express confidence in the recommendation.
+The [baseline](results/baseline/summary.csv) and [feature comparison](results/supervised/summary.csv) show why the objective matters. The Fisher ranker picked a winner most often among these methods. Regression with mutual information lost less macro-F1 on average when evaluated as a selection rule.
 
-- **Top recommendation** is the first classifier chosen by XGBRanker + Fisher. XGBRegressor + MI estimates macro-F1 independently, so another card can have a higher estimate.
-- **Fastest fit** has the shortest estimated training time.
-- **Best trade-off** is the fastest classifier within the allowed drop from the top recommendation’s estimated score. The fixed margin of 2 percentage points admits scores of 88% and above when the leader scores 90%. A classifier that wins multiple categories appears on one card. The dashboard shows predicted macro-F1 only on cards. Numbered badges show all five classifiers in recommendation order. The fit-time chart follows the same order.
+Fitting only the Fisher ranker’s first choice would have avoided **61.65% of aggregate classifier fit time** across 160 complete tasks. This [calculation](docs/evaluation-protocol.md#fit-time-comparison) excludes recommendation, startup and prediction costs.
 
-The tolerance applies to predictions. Actual differences can be larger. Across held-out benchmark runs, the [regressor's mean absolute error](results/supervised/README.md) was 12.8 percentage points. Use **Rank and compare** to check measured scores and fit times alongside the predictions.
+## How the system works
 
-### Compare training times
+```mermaid
+flowchart LR
+    A[OpenML tasks] --> B[Training descriptors]
+    A --> C[Five classifier holdout scores and times]
+    B --> D[Meta-dataset]
+    C --> D
+    D --> E[Grouped evaluation]
+    D --> F[Fit three meta-models]
+    G[Uploaded training rows] --> H[New descriptors]
+    H --> I[Rank, score and time estimates]
+    F --> I
+    I --> J[Streamlit dashboard]
+```
 
-Choose one classifier or all five in sequence as the reference. A model taking 3 seconds against a 10-second reference uses **70% less training time**. Changing the reference reuses the current results. If any fit fails, the measured comparison against all five is unavailable. You can still compare successful fits against each other.
+The dashboard uses **XGBRanker with Fisher scores** for ordering, **XGBRegressor with mutual information** for macro-F1 estimates and a separate **XGBRegressor** for fit time. A lower-ranked candidate can have a higher estimated score. The [implementation guide](docs/architecture.md) follows one upload through all three models.
 
-A separate XGBRegressor predicts fit time, including preprocessing. The quality ranking remains independent of timing. Estimates reflect benchmark hardware and exclude prediction, worker startup and the cost of making the recommendation. Local measurements can differ substantially.
+## Experiments
 
-Run `python -m src.meta_evaluation.training_time` to reproduce the [training time evaluation](results/training_time/README.md) offline.
+| Question | Reports |
+|---|---|
+| How did we validate the benchmark? | [Pilot and CC18](results/history/README.md) · [Collection decisions](docs/dataset-collection.md) |
+| Which methods and features work best? | [Baseline](results/baseline/README.md) · [Supervised features](results/supervised/README.md) · [Ablation](results/ablation/README.md) |
+| How much does the amount of training data matter? | [Learning curves](results/learning_curves/README.md) |
+| Can alternative selection methods improve results? | [Pairwise voting and portfolios](results/pairwise/README.md) · [Landmarking](results/landmarking/README.md) |
+| Does tuning help? | [Mutual information regression](results/tuning/README.md) · [Fisher regression](results/fisher_tuning/README.md) · [Fisher ranking](results/ranker_tuning/README.md) |
+| How accurate are runtime estimates? | [Training time](results/training_time/README.md) |
 
-## How it works
+## Reproduce the main results
 
-1. **Describe the data.** Reserve 20% of each dataset for testing. Calculate [14 features](src/meta_features.py) on the training rows, including class imbalance, missing values and the number of predictors.
-2. **Measure the classifiers.** Train logistic regression, k-nearest neighbors, a decision tree, a random forest and XGBoost. Score each on the held-out rows using macro-F1, which gives every class equal weight.
-3. **Learn to recommend.** Each row of the [meta-dataset](data/meta_dataset.csv) pairs a dataset description with one classifier and its outcome. XGBRanker uses the 14 descriptors and two Fisher summaries to rank classifiers, training on complete five-classifier splits. XGBRegressor uses the 14 descriptors and four mutual information summaries to estimate macro-F1 for the trade-off decision and cards. Both use features extracted from training rows only.
-4. **Evaluate the recommendation.** Divide the tasks into five folds, keeping related datasets together. Train on four folds and recommend classifiers for the fifth. Repeat until each fold has been held out once.
-
-Of 840 runs, 823 produced scores. All five classifiers finished on 160 tasks from 137 dataset families. We use those complete comparisons to measure **regret**, the difference between the best available macro-F1 and the recommended classifier’s score. For example, choosing a classifier that scores 0.85 when the best scores 0.90 gives a regret of 0.05.
-
-With the original 14 features, XGBRanker had the lowest average regret when each family counted equally (0.02104). XGBRegressor had the lowest average when each task counted equally (0.02106). See the [baseline results](results/baseline/README.md) for all five recommendation methods.
-
-## Reproduce the results
-
-The saved table is enough to evaluate the recommenders and run the tests offline.
+After installation, run the following offline from the repository root. The first two commands regenerate tracked result files.
 
 ```sh
 python -m src.meta_evaluation
@@ -60,94 +81,22 @@ python -m src.meta_evaluation.supervised
 python -m pytest -q
 ```
 
-The evaluation checks the published table against its checksum and writes the comparison to [results/baseline/](results/baseline/). The [inventory](data/benchmark_inventory.csv) defines the dataset families used to assign folds.
+The [reproduction guide](docs/reproduction.md) covers all experiments, the [Colab notebook](notebooks/benchmark.ipynb) and optional retraining from OpenML. See the [benchmark protocol](benchmark-protocol.md) for classifier settings and the [evaluation protocol](docs/evaluation-protocol.md) for folds, metrics and uncertainty.
 
-## Experiment with mutual information and Fisher scores
+## Limitations
 
-The second command compares the original 14 features with three additions on the same five folds. It tests four mutual information summaries, two Fisher scores, and all six together. The [saved features](data/supervised_features.csv) come from training rows only.
+Only 823 of 840 classifier runs succeeded. Excluding incomplete tasks can underrepresent difficult datasets. Each task uses one holdout and five fixed classifier configurations. We repeatedly compared methods on the same families, so the observed differences need confirmation on independent datasets. Hardware also affects fit time.
 
-XGBRegressor with mutual information achieved the lowest family-weighted regret (0.01690). XGBRanker with Fisher scores picked a winning classifier most often (50.12%). These findings are exploratory. Regret measures the cost of the first choice. Use mean absolute error to judge the score estimates.
+## Data and attribution
 
-### Explore the benchmark
+The [inventory](data/benchmark_inventory.csv) records OpenML dataset IDs, versions and grouping decisions. The [collection notes](docs/dataset-collection.md) document [OpenML-CC18](https://www.openml.org/s/99) and [TabZilla](https://arxiv.org/abs/2305.02997) provenance.
 
-- **Recommenders** compares 19 distinct configurations across the same 137 families. Teal marks the Upload model.
-- **Datasets** reproduces score predictions with each task’s family held out and shows saved fit-time predictions for successful runs. The per-task comparison includes methods with published individual recommendations.
-- **Algorithms** compares measured macro-F1, median fit times, wins and held-out recommendations on complete tasks. Each task counts once, and tied winners each receive a win. The failure list includes incomplete tasks.
+The [Titanic example](examples/titanic.csv) comes from [OpenML dataset 40945](https://www.openml.org/d/40945). We removed `boat` and `body` because they reveal survival outcomes.
 
-See the [experiment report](results/supervised/README.md) for the method and uncertainty estimates. To recalculate the six features from OpenML and update the comparison, run `python -m src.meta_evaluation.supervised --extract`.
+[MiniBooNE](examples/miniboone.csv.gz) comes from Byron Roe (2010), [UCI Machine Learning Repository](https://doi.org/10.24432/C5QC87), under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). We converted the text to compressed CSV, numbered the features and used the header counts to label 36,499 signal and 93,565 background events.
 
-## Tune the recommender
+## Selected references
 
-Run `python -m src.meta_evaluation.tuning --jobs 5` to compare the fixed model with 540 configurations using nested family folds. **Recommenders → Grid search and training diagnostics** shows learning curves, heatmaps and winner recall. The [experiment report](results/tuning/README.md) explains why the fixed model remains the default.
-
-Run `python -m src.meta_evaluation.tuning --ranker --jobs 5` to repeat the grid search for XGBRanker with Fisher scores. The [ranker comparison](results/ranker_tuning/README.md) evaluates top-1, regret and macro winner recall as separate selection objectives.
-
-Run `python -m src.meta_evaluation.tuning --fisher --jobs 5` for the [XGBRegressor + Fisher experiment](results/fisher_tuning/README.md). It adds top-three coverage as a tuning objective and compares three-classifier shortlists with Most Frequent using measured fit times.
-
-Run `python -m src.meta_evaluation.learning_curves` to measure how training set size affects the three fixed recommenders. See [the results and sampling protocol](results/learning_curves/README.md) or explore **Recommenders → Does more training data help?**.
-
-## Extract landmark features
-
-Run from the project root. The first run may download datasets from OpenML. The command reuses `data/cache/openml` by default. Pass `--cache-dir PATH` to use an existing cache elsewhere.
-
-```sh
-python -m src.landmark_features
-```
-
-The extractor verifies each outer split against `data/splits.csv` and uses only the original training rows. It scores depth-one and depth-three decision trees (seed 42), one-nearest neighbor, Gaussian Naive Bayes, and linear discriminant analysis (default SVD solver). Each feature is the mean validation macro-F1 across three shared, shuffled stratified folds with seed 42. Imputation and encoding are fitted inside each fold, and only 1-NN scales numeric predictors.
-
-The sample uses at most 2,000 rows. Above that cap, the sampler reserves three rows per class, then allocates the remaining slots proportionally to the remaining class sizes. This can give rare classes more representation than strictly proportional sampling. If the sample cannot include every class with at least three examples, all five scores are left blank. If a model fails one fold or exceeds the memory budget, its score is left blank and the other models can finish.
-
-The command writes features to `data/landmark_features.csv` and timings and failure reasons to `data/landmark_diagnostics.json`. Rerun the same command to resume from `data/cache/landmark_checkpoint.json`. A blank score in the CSV belongs to a processed split. Splits that have yet to be processed have no row. Keep the checkpoint when moving or resuming a run, and run one extractor at a time.
-
-```sh
-python -m src.landmark_features --retry-failed
-```
-
-This retries tasks with any missing landmark scores. If a retry fails for a previously successful model, the extractor keeps its earlier score and records the new error under `retained_after_retry`. Timings describe the latest attempt. Use `--max-memory-bytes` to adjust the estimated per-model, per-fold dense allocation limit, which defaults to 256 MiB.
-
-The optional landmark step in the [Colab notebook](notebooks/benchmark.ipynb) uses the Drive-backed OpenML cache and saves the features, diagnostics, and checkpoint under `metaselect-results/landmarking/<commit>/`. Resume using the same commit and Drive folder.
-
-After extraction completes, compare XGBRegressor and regret-weighted pairwise random forests with and without landmark features using the published scores and family folds:
-
-```sh
-python -m src.meta_evaluation.landmarking
-```
-
-The offline command requires a feature row for every published split, including splits with blank landmark scores. At least one complete benchmark task must have a finite landmark score. The command writes family-weighted metrics, a paired regret interval, recommendation counts and unique-win recall, and per-split results to `results/landmarking/`.
-
-Both comparisons use the existing model settings. XGBRegressor uses 100 trees, depth 3, learning rate 0.05, the histogram tree method, squared-error objective, seed 42, and one job. Each pairwise forest uses 100 trees, depth 3, and seed 42, with decisive training examples weighted by the absolute macro-F1 difference between the two candidates.
-
-The five landmark features improved top-3 and NDCG for both recommenders and recovered no additional unique KNN or Logistic Regression wins. Both paired 95% regret intervals include zero. See the [landmarking report](results/landmarking/README.md) for the results, extraction costs, and limitations.
-
-## Feature importance and ablation
-
-Run `python -m src.meta_evaluation.ablation` to see which features the recommenders rely on. The experiment shuffles each feature on held-out tasks, then retrains without it. It repeats both checks for related features together. See the [findings and confidence intervals](results/ablation/README.md) or [all comparisons](results/ablation/summary.csv).
-
-## Pairwise voting and classifier portfolios
-
-Run `python -m src.meta_evaluation.pairwise` to compare ten pairwise classifiers with and without weighting by the difference in macro-F1. The same command checks all 31 nonempty subsets of the five classifiers. See the [results](results/pairwise/README.md) for winner recall, the effect of removing each algorithm and the potential of a two-model shortlist.
-
-## Run the base classifiers again
-
-For Google Colab, open the [training notebook](notebooks/benchmark.ipynb) and select a CPU runtime. Start with task 3, then set `tasks = None` to run all 168 tasks. Keep the printed commit ID to resume after a reset. Google Drive stores the cache, checkpoints and evaluation ZIP under `metaselect-openml/` and `metaselect-results/benchmarks/`.
-
-### Local training
-
-This optional step downloads datasets from OpenML and can take a long time. Try one task before running the full [benchmark](benchmark-protocol.md).
-
-```sh
-python -m src.benchmark --task 3 --algorithms decision_tree
-python -m src.benchmark --all
-```
-
-The runner uses [task metadata](data/dataset_summary.csv) and [split checksums](data/splits.csv) to reproduce the holdouts. It prints the batch directory and skips finished runs when you repeat the command with the same settings.
-
-After all 840 attempts, replace BATCH_ID below with the directory name printed by the runner. These commands join the new scores to the [training features](data/meta_features.csv) and save the comparison inside the batch directory.
-
-```sh
-batch="data/benchmarks/BATCH_ID"
-python -m src.meta_dataset "$batch"
-python -m src.meta_evaluation --table "$batch/meta_dataset.csv"
-python -m src.meta_evaluation.supervised --table "$batch/meta_dataset.csv" --extract
-```
+- Vanschoren (2018), [Meta-Learning: A Survey](https://arxiv.org/abs/1810.03548).
+- Brazdil, Soares and Costa (2003), [Ranking Learning Algorithms: Using IBL and Meta-Learning on Accuracy and Time Results](https://doi.org/10.1023/A:1021713901879).
+- Feurer et al. (2022), [Auto-Sklearn 2.0: Hands-free AutoML via Meta-Learning](https://www.jmlr.org/papers/v23/21-0992.html).

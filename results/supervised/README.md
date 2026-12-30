@@ -13,8 +13,9 @@ Most Frequent included zero, as did every comparison against the same
 recommender with the original features. Combining the two groups did not
 improve on the best individual group for either recommender.
 
-These results suggest testing the regressor with mutual information on
-independent families before changing the default recommender.
+The dashboard uses the Fisher ranker for ordering and the mutual information
+regressor for score estimates. Testing both on independent families would
+help establish whether these differences generalize.
 
 ## Experiment
 
