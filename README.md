@@ -60,7 +60,13 @@ The evaluation checks the published table against its checksum and writes the co
 
 The second command compares the original 14 features with three additions on the same five folds. It tests four mutual information summaries, two Fisher scores, and all six together. The [saved features](data/supervised_features.csv) come from training rows only.
 
-XGBRegressor with mutual information achieved the lowest family-weighted regret (0.01690). XGBRanker with Fisher scores picked a winning classifier most often (50.12%). These findings are exploratory. The upload page uses the regressor with mutual information. The research pages retain the original baseline comparisons.
+XGBRegressor with mutual information achieved the lowest family-weighted regret (0.01690). XGBRanker with Fisher scores picked a winning classifier most often (50.12%). These findings are exploratory. The upload page uses the regressor with mutual information.
+
+### Explore the benchmark
+
+- **Recommenders** compares 19 distinct configurations across the same 137 families. Teal marks the Upload model.
+- **Datasets** reproduces score predictions with each task’s family held out and shows saved fit-time predictions for successful runs. The per-task comparison includes methods with published individual recommendations.
+- **Algorithms** compares measured macro-F1, median fit times, wins and held-out recommendations on complete tasks. Each task counts once, and tied winners each receive a win. The failure list includes incomplete tasks.
 
 See the [experiment report](results/supervised/README.md) for the method and uncertainty estimates. To recalculate the six features from OpenML and update the comparison, run `python -m src.meta_evaluation.supervised --extract`.
 
