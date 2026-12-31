@@ -4,6 +4,7 @@ import pytest
 
 from src import automl, validation
 from src.benchmark import ALGORITHMS
+from src.pipelines import CandidatePipeline, build_pipeline
 
 
 def test_conservative_scores_drop_one_whole_repeat_and_break_ties_by_order(monkeypatch):
@@ -33,6 +34,16 @@ def test_grouped_holdout_and_validation_never_split_linked_rows(monkeypatch):
     assert len(set(links[:6])) == 1
     assert set(links[train]).isdisjoint(links[test])
     calls = []
+    prepared = []
+
+    class Inputs:
+        def fit_transform(self, x, labels):
+            prepared.append(tuple(x.index))
+            np.testing.assert_array_equal(y.iloc[x.index].astype(int), labels)
+            return x
+
+        def transform(self, x):
+            return x
 
     class Probe:
         def fit(self, x, labels):
@@ -44,8 +55,12 @@ def test_grouped_holdout_and_validation_never_split_linked_rows(monkeypatch):
             calls.append(tuple(x.index))
             return np.zeros(len(x), dtype=int)
 
-    monkeypatch.setattr(validation, "build_pipeline", lambda *_: Probe())
+    monkeypatch.setattr(validation, "preprocessing", lambda *_: Inputs())
+    monkeypatch.setattr(CandidatePipeline, "configured_estimator", lambda *_: Probe())
     validation.scores(X.iloc[train], y.iloc[train], [], data.id.iloc[train])
+    assert len(prepared) == 18
+    for i, rows in enumerate(prepared):
+        assert set(rows) == set(train) - set(calls[i // 2 * 5])
     assert len(calls) == 45
     assert all(len(set(calls[i:i+5])) == 1 for i in range(0, 45, 5))
 
@@ -80,10 +95,11 @@ def test_dashboard_validates_only_training_rows_and_keeps_holdout_out_of_ranking
         assert "ticket" not in X and ids.name == "ticket"
         assert ids.index.equals(X.index)
         seen.append(X.index.tolist())
-        return np.array([.55, .92, .70, .75, .85])
+        return np.array([[.55, .92, .70, .75, .85], [.55, .90, .70, .75, .90],
+                         [.55, .60, .70, .75, .85]])
 
     seen = []
-    monkeypatch.setattr(validation, "scores", validate)
+    monkeypatch.setattr(validation, "repeat_scores", validate)
     monkeypatch.setattr(automl, "train_models", lambda X, y, train, *args: seen.append(train) or [])
     app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30).run()
     group = next(box for box in app.selectbox if box.label == "Keep rows together by ID")
@@ -94,3 +110,30 @@ def test_dashboard_validates_only_training_rows_and_keeps_holdout_out_of_ranking
     run = app.session_state["run"]
     assert 0 < len(seen[0]) < len(run["X"])
     assert run["ranking"].iloc[0].algorithm == "knn"
+    assert run["wins"] == 2
+    assert any("won or tied in 2 of 3" in text.value for text in app.caption)
+
+
+def test_profiles_keep_first_seen_order_across_wide_blocks_and_categories():
+    X = pd.DataFrame(np.zeros((7, 70)), columns=[f"x{i}" for i in range(70)])
+    X["x0"] = [0, 1, 0, 0, 0, 0, 0]
+    X["x32"] = [0, 0, 1, 0, 0, 0, 1]
+    X["x69"] = [0, 0, 0, np.inf, np.nan, 0, 0]
+    X["code"] = ["a", "a", "a", 1, "1", "b", "a"]
+    X.index = [7, 1, 2, 8, 1, 0, 2]
+    np.testing.assert_array_equal(validation.groups(X, ["code"]), [0, 1, 2, 3, 3, 4, 2])
+
+
+def test_shared_transforms_match_separate_pipelines_with_missing_fold_class():
+    links = np.repeat(np.arange(3), 12)
+    y = np.tile([0, 2], 18)
+    y[1:12:4] = 1  # Only one group contains class 1.
+    X = pd.DataFrame({"x": np.tile([np.nan, 1, 0, 4], 9), "code": links, "blank": np.nan})
+    expected = np.empty((5, len(y)), dtype=int)
+    for fit, held in validation.group_folds(y, links, 3, 17):
+        for i, name in enumerate(ALGORITHMS):
+            model = build_pipeline(name, categorical_columns=["code"])
+            model.fit(X.iloc[fit], y[fit])
+            expected[i, held] = model.predict(X.iloc[held])
+    scores = [validation.f1_score(y, pred, average="macro") for pred in expected]
+    np.testing.assert_array_equal(validation.repeat(X, y, ["code"], links, 17), scores)

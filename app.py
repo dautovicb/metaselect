@@ -146,8 +146,8 @@ def performance_charts(rows, score, seconds, *, aggregate=False):
 def show_ranking(run, table, reference):
     st.subheader("MetaSelect’s recommended ranking")
     if run["validated"]:
-        st.caption("Ranked by three repeats of training-only cross-validation. "
-                   "Fit-time comparisons exclude the 45 validation fits.")
+        st.caption(f"The recommended classifier won or tied in {run['wins']} of {len(validation.SEEDS)} "
+                   "training-only validation repeats. Fit-time comparisons exclude the 45 validation fits.")
     else:
         st.caption("Fast estimate from benchmark history. No candidate validation fits.")
     rows = run["ranking"]
@@ -285,11 +285,14 @@ def upload_page():
         try:
             ids = None if group is None else data.loc[data[target].notna(), group].reset_index(drop=True)
             X, y, train, test, features = automl.prepare(data, target, categorical, ignored, ids=ids)
+            wins = None
             if compare:
                 with st.spinner("Validating five classifiers on training rows…"):
-                    scores = validation.scores(X.iloc[train], y.iloc[train], categorical,
-                                               None if ids is None else ids.iloc[train])
-                ranking = automl.rank_algorithms(features, table, scores=scores)
+                    trials = validation.repeat_scores(X.iloc[train], y.iloc[train], categorical,
+                                                      None if ids is None else ids.iloc[train])
+                ranking = automl.rank_algorithms(features, table, scores=validation.conservative(trials))
+                pick = ALGORITHMS.index(ranking.iloc[0].algorithm)
+                wins = int(np.sum(trials[:, pick] == trials.max(axis=1)))
             else:
                 ranking = automl.rank_algorithms(features, table)
         except (ValueError, MemoryError) as error:
@@ -297,7 +300,7 @@ def upload_page():
             return
         outcomes = {}
         run = {"choice": choice, "X": X, "features": features, "ranking": ranking,
-               "outcomes": outcomes, "validated": compare}
+               "outcomes": outcomes, "validated": compare, "wins": wins}
         show_ranking(run, table, reference)
         if compare:
             with st.status("Training five models", expanded=True) as status:

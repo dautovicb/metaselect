@@ -10,7 +10,7 @@ from threadpoolctl import threadpool_limits
 from .benchmark import ALGORITHMS
 from .columns import finite_numbers, split_columns
 from .pipelines import build_pipeline
-from .pipelines.preprocessing import category_tokens
+from .pipelines.preprocessing import category_tokens, preprocessing
 
 SEEDS = (17, 43, 89)
 
@@ -28,14 +28,25 @@ def check_target(X, y):
         raise ValueError(f"Remove features that encode the target: {', '.join(map(str, codes))}")
 
 
+def _profiles(X, categorical):
+    """Refine exact groups in blocks so wide tables need no full copy."""
+    numeric, cat = split_columns(X, categorical)
+    profiles = np.zeros(len(X), dtype=int)
+    # Trees see numbers at float32 precision. No fitted transform sees the holdout.
+    for columns, is_category in ((numeric, False), (cat, True)):
+        for start in range(0, len(columns), 32):
+            block = X.iloc[:, columns[start:start + 32]]
+            keys = category_tokens(block) if is_category else finite_numbers(block).astype("float32")
+            groups = keys.groupby([profiles, *keys], sort=False, dropna=False, observed=True)
+            profiles = groups.ngroup().to_numpy()
+            if groups.ngroups == len(X):
+                return profiles  # More columns cannot merge distinct profiles.
+    return profiles
+
+
 def groups(X, categorical, ids=None):
     """Keep copies together, including links between different IDs via identical rows."""
-    numeric, cat = split_columns(X, categorical)
-    # Use stateless transforms only. Trees see numbers at float32 precision.
-    keys = finite_numbers(X.iloc[:, numeric]).astype("float32")
-    tokens = category_tokens(X.iloc[:, cat])
-    rows = pd.concat([keys, tokens], axis=1)
-    profiles = rows.groupby(list(rows), sort=False, dropna=False, observed=True).ngroup().to_numpy()
+    profiles = _profiles(X, categorical)
     if ids is None:
         return profiles
     ids = ids.astype("string").str.strip().str.normalize("NFC")
@@ -94,27 +105,41 @@ def repeat(X, labels, categorical, links, seed):
     guesses = np.empty((len(ALGORITHMS), len(y)), dtype=int)
     for fit, held in splits:
         train = X.iloc[fit]
-        classes = len(np.unique(y[fit]))
+        values, codes = np.unique(y[fit], return_inverse=True)
+        classes = len(values)
         if len(fit) < 5 or not len(held) or classes < 2:
             raise ValueError("Too few independent training rows or classes. Try Estimate only.")
         width = len(numeric) + category_tokens(train.iloc[:, cat]).nunique().sum()
         if len(X) * width > 12_000_000:
             raise MemoryError("Validation matrix too large. Remove high-cardinality fields.")
         rounds = 25 if width * classes > 1500 or classes > 30 else 100
+        # Share only within this fold. Adjacent candidates use the same scaling.
+        scale = None
         for i, name in enumerate(ALGORITHMS):
             config = {"n_estimators": rounds} if name in ("random_forest", "xgboost") else None
-            model = build_pipeline(name, config, categorical)
-            model.fit(train, y[fit])
-            guesses[i, held] = model.predict(X.iloc[held])
+            candidate = build_pipeline(name, config, categorical)
+            if scale != candidate.scale:
+                scale = candidate.scale
+                prepare = preprocessing(train, categorical, scale)
+                features = prepare.fit_transform(train, codes)
+                queries = prepare.transform(X.iloc[held])
+            model = candidate.configured_estimator(classes)
+            model.fit(features, codes)
+            # A grouped training fold may be missing an intermediate class.
+            guesses[i, held] = values[model.predict(queries)]
     return [f1_score(y, pred, average="macro", zero_division=0) for pred in guesses]
 
 
-def scores(X, y, categorical, ids=None):
+def repeat_scores(X, y, categorical, ids=None):
     """Only pass the outer training partition. All candidates share each validation fold."""
     if not X.index.equals(y.index) or y.isna().any():
         raise ValueError("Expected aligned training rows with known labels.")
     labels = np.unique(y, return_inverse=True)[1]
     links = groups(X, categorical, ids)
     with threadpool_limits(limits=1):
-        trials = np.array([repeat(X, labels, categorical, links, seed) for seed in SEEDS])
-    return conservative(trials)
+        return np.array([repeat(X, labels, categorical, links, seed) for seed in SEEDS])
+
+
+def scores(X, y, categorical, ids=None):
+    """Aggregate the training repeats for callers that only need the ranking."""
+    return conservative(repeat_scores(X, y, categorical, ids))

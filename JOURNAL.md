@@ -40,3 +40,28 @@ Validation gained 13 wins and lost two. The paired study bootstrap interval for 
 ## Checks
 
 The isolated upstream snapshot passed all 185 tests. The final checkout passed all 191 tests, including six new tests covering the selection rule, sampling, grouped separation, target leakage and dashboard integration. All six also passed in a separate environment installed offline from the unchanged requirements. Ruff and the Git whitespace check passed on the changes.
+
+## Fresh validation on all 160 tasks
+
+Started from clean commit `75de985` with the pinned packages on Python 3.12.14. The raw OpenML tables and source metadata were local. The 160 reconstructed partition hashes matched the recorded hashes. No archived validation scores were read. For each task the five classifiers were fitted on three training folds for seeds 17, 43 and 89, for 7,200 new fits. The conservative rule and classifier order were fixed in advance. The first check used the original published test winners, with exact ties receiving full credit.
+
+| Inner validation on the original outer split | Correct first picks | Equal-family top-1 | Equal-family top-3 | Mean macro-F1 loss |
+|---|---:|---:|---:|---:|
+| Historical row folds | 106/160 | 68.0049% | 94.04% | 0.01262 |
+| Group identical training profiles | 99/160 | 64.1119% | 94.77% | 0.01528 |
+
+The unweighted historical hit rate is 66.25%. The reported 68.00% gives each of 137 dataset families one vote. A descriptive 95% interval from 10,000 whole-family bootstrap draws with seed 81 was 60.22–75.43%. This interval omits uncertainty from choosing the rule on historical data.
+
+Grouping changed 19 picks. Only folds with repeated profiles in the sample needed refitting, adding 2,940 fits. All other folds used this run's identical new results. The table includes collins and cardiotocography, which the dashboard's target-code check would block. Excluding them leaves 97/158 grouped hits and 63.58% across 135 families. The grouped comparison holds the original outer test fixed. New uploads also group the outer split. No claim of generalization follows from reproducing the historical score.
+
+## Branch improvements
+
+Created `improve/validation-efficiency` directly from `75de985` in a separate local worktree. No decision rule, model parameters, seed or fold budget changed.
+
+- Fit preprocessing twice per fold, once per scaling choice. This reduces preprocessing fits from 45 to 18 while keeping all 45 classifier fits. The label codes are local to each training fold, including folds missing a class.
+- Identify duplicate profiles in blocks of 32 features. Once every row is distinct, further features cannot reconnect rows. IDs still join profiles transitively. This avoids copying the full wide matrix.
+- Display how often the recommended classifier won or tied across the three training repeats. On historical row folds it won or tied all three times on 92 tasks, with 70 correct picks against the published winners. It was correct on 36 of the other 68. This count describes sensitivity to the splits. It does not calibrate a probability.
+
+The branch matched all 45 individual macro-F1 values on credit-approval, tic-tac-toe and hill-valley bit for bit. Total single-thread process CPU time for those three validations was 32.12 s before and 31.28 s after in one paired run. This small timing difference may be noise. In separate processes grouping a seeded 6,000 × 1,200 numeric table, then a copy with every third row duplicated, both sequences of group IDs matched. Peak process memory across those two cases fell from 434 to 306 MiB. Benchmarks are local and machine-specific.
+
+All 193 tests passed, including fold isolation, missing fold classes, wide profiles, repeated indices and the displayed tie count. Ruff and Git whitespace checks passed.

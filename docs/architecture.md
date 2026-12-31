@@ -15,7 +15,11 @@ Identical predictor profiles and matching IDs stay together, including chains of
 
 ### Rank and compare
 
-[Validation](../src/validation.py) fits the five candidates on the same three folds, repeated with seeds 17, 43 and 89. Each pipeline learns preprocessing inside its own fold. Each repeat pools predictions on the excluded folds to calculate one macro-F1 per classifier. The rule drops the repeat furthest from the five per-classifier medians by mean absolute difference. Each card uses the lower of the two remaining scores. Higher scores rank first, with classifier order resolving ties.
+[Validation](../src/validation.py) fits the five candidates on the same three folds, repeated with seeds 17, 43 and 89. Each repeat pools predictions on the excluded folds to calculate one macro-F1 per classifier. The rule drops the repeat furthest from the five per-classifier medians by mean absolute difference. Each card uses the lower of the two remaining scores. Higher scores rank first, with classifier order resolving ties.
+
+The dashboard counts how many times the recommended classifier had the highest validation macro-F1, including exact ties. A count of 3 out of 3 means the choice held up across the three splits. The repeats reuse training rows, so even unanimous agreement cannot establish the probability of winning on new data.
+
+Each fold fits preprocessing on its training rows only. Logistic regression and KNN share the scaled inputs. The three tree models share the unscaled inputs. No learned transforms carry over between folds.
 
 Each repeat uses up to 5,000 training rows, fewer on wide tables, with proportional class sampling. Wide or many-class folds use 25 trees for forests and boosting. The app then fits all five full candidates on the same outer training partition and measures them on the untouched test partition. The 60-second limit per final fit excludes validation. The displayed fit-time savings also exclude all 45 validation fits.
 
