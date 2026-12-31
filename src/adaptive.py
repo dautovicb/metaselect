@@ -3,7 +3,6 @@ from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
-from threadpoolctl import threadpool_limits
 
 from . import validation
 from .benchmark import ALGORITHMS, ROOT
@@ -58,7 +57,7 @@ def historical_preference(table, features, *, exclude=()):
     return np.average(ranks, axis=0, weights=weights.loc[ranks.index])
 
 
-def review(X, y, categorical, ids, trials):
+def review(X, y, categorical, ids, trials, *, timeout=None):
     """Pass the original training rows and their three score vectors in benchmark order."""
     trials = np.asarray(trials, dtype=float)
     if trials.shape != (len(validation.SEEDS), len(ALGORITHMS)) or not np.isfinite(trials).all():
@@ -77,12 +76,9 @@ def review(X, y, categorical, ids, trials):
     keep[order[:2]] = True
     indices = np.flatnonzero(keep)
     finalists = tuple(ALGORITHMS[i] for i in indices)
-    links = validation.groups(X, categorical, ids)
-    labels = np.unique(y, return_inverse=True)[1]
     try:
-        with threadpool_limits(limits=1):
-            extra = validation.repeat(X, labels, categorical, links, EXTRA_SEED,
-                                      expanded=True, algorithms=finalists)
+        extra = validation.repeat_scores(X, y, categorical, ids, expanded=True, timeout=timeout,
+                                         algorithms=finalists, seeds=(EXTRA_SEED,))[0]
     except MemoryError:
         return Review(base, order, (), (), (), "Extra validation exceeded the memory budget")
     except ValueError as exc:

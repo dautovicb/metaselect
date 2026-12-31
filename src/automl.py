@@ -79,7 +79,7 @@ def _fast_estimates(table, new):
 
 
 def rank_algorithms(features, table, *, scores=None):
-    """Use validation results when provided. Only fit the fast ranker for Estimate only."""
+    """Rank by validation scores when available and by benchmark history otherwise."""
     new = pd.DataFrame([features] * len(ALGORITHMS))
     new["algorithm"] = ALGORITHMS
     if scores is None:

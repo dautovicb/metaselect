@@ -103,3 +103,17 @@ if __name__ == "__main__":
     assert dashboard.merge(rows, on=["study", "split"]).empty
     print("Dashboard seed 42")
     check_ranking(dashboard)
+
+    # the performance check refit the first three repeats and kept unchanged scores in place.
+    changes = pd.read_csv(ROOT / "performance.csv")
+    current = pd.concat([rows, dashboard]).set_index(["study", "seed"], verify_integrity=True)
+    for mode in ("frozen", "live"):
+        changed = changes[changes["mode"] == mode].set_index(["study", "seed"], verify_integrity=True)
+        previous = current.loc[changed.index]
+        assert (previous.split.eq(changed.split) == (mode == "frozen")).all()
+        current.update(changed)
+        print(mode)
+        demo = current.index.get_level_values("seed") == 42
+        check_ranking(current[~demo])
+        print("Dashboard seed 42")
+        check_ranking(current[demo])

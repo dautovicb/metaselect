@@ -11,9 +11,11 @@
 
 Choose the target and check **Advanced settings** for numeric category codes, ignored fields and a grouping ID. Remove any predictor that only becomes available after the outcome. [Preparation](../src/automl.py) drops rows with missing labels and checks for fields that individually or jointly encode the training target. No automatic check can identify every indirect proxy.
 
-Identical predictor profiles and matching IDs stay together, including chains of matches. Numbers are compared at tree precision and categories use the pipeline's tokens. The split reserves roughly one fifth for assessment. Group sizes can change that fraction. Grouped uploads need at least five independent groups and complete IDs. Neither mode implements a time split.
+Identical predictor profiles and matching IDs stay together, including chains of matches. Numbers are compared at tree precision and categories use the pipeline's tokens. The split reserves roughly one fifth for assessment. When at least 99% of rows represent distinct groups, the splitter stratifies the first label of each group and assigns all its rows to that fold. Unequal group sizes or mixed labels can shift class proportions and the assessment fraction. Grouped uploads need at least five independent groups and complete IDs. Neither mode implements a time split.
 
 ### Rank and compare
+
+The dashboard shows a provisional pick from benchmark history while three validation workers run. Each worker uses one native thread. Switching methods on the same upload and column settings reuses the three initial score vectors in that session. Each batch of validation repeats has a 60-second worker timeout. If validation times out, a warning identifies the historical estimate used for comparison.
 
 [Validation](../src/validation.py) fits the five candidates on the same three folds, repeated with seeds 17, 43 and 89. Each repeat pools predictions on the excluded folds to calculate one macro-F1 per classifier. The rule drops the repeat furthest from the five per-classifier medians by mean absolute difference. Each card uses the lower of the two remaining scores. Higher scores rank first, with classifier order resolving ties.
 
@@ -55,4 +57,4 @@ Historical ranks are optional. Leave them off for a dataset related to any [refe
 
 ### Potential matches after missing-value handling
 
-For both assessment and training folds, a missing numeric value might be replaced by a value already present in another row. Before any imputation, group by the complete numeric fields and the categorical tokens. Within buckets containing any missing numeric value, keep the bucket together. Other buckets still distinguish all numeric inputs. Related IDs join these groups. This deliberately groups some distinct observations and can leave too few independent groups for validation. Fitted medians and any standardization still come only from each training fold. Known group identifiers and outcome proxies need separate review.
+For both assessment and training folds, a missing numeric value might be replaced by a value already present in another row. Before any imputation, group by the complete numeric fields and the categorical tokens. Within each bucket, link rows when they agree on every numeric field both rows have observed. Chains of potential matches stay together. Related IDs join these groups. This deliberately groups some distinct observations and can leave too few independent groups for validation. Fitted medians and any standardization still come only from each training fold. Known group identifiers and outcome proxies need separate review.

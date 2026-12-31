@@ -146,21 +146,20 @@ def performance_charts(rows, score, seconds, *, aggregate=False):
                                                        padding={"right": 60}), width="stretch")
 
 
-def validated_ranking(X, y, categorical, ids, features, table, method, use_history):
+def validated_ranking(X, y, categorical, ids, features, table, method, use_history, trials):
     """All selection evidence comes from training rows and optional independent history."""
-    trials = validation.repeat_scores(X, y, categorical, ids)
     evidence = validation.conservative(trials)
     note, extra_fits, order = "", 0, None
     if method == MEAN_THREE:
         evidence = trials.mean(axis=0)
         note = "Averaged all three validation repeats with equal weight."
     elif method == MEAN_FIVE:
-        extra = validation.repeat_scores(X, y, categorical, ids, expanded=True)
+        extra = validation.repeat_scores(X, y, categorical, ids, expanded=True, timeout=TIMEOUT)
         evidence = np.vstack((trials, extra)).mean(axis=0)
         extra_fits = 5 * len(ALGORITHMS) * len(extra)
         note = "Averaged three three-fold repeats and two five-fold repeats with equal weight."
     elif method == RECHECK:
-        result = adaptive.review(X, y, categorical, ids, trials)
+        result = adaptive.review(X, y, categorical, ids, trials, timeout=TIMEOUT)
         evidence, note = result.scores, result.reason
         extra_fits = 5 * len(result.finalists)
         preference = None
@@ -192,6 +191,8 @@ def show_ranking(run, table, reference):
                    f"initial validation repeats. Fit-time comparisons exclude the {fits} validation fits.")
         if run["review"]:
             st.caption(run["review"])
+    elif run["review"]:
+        st.warning(run["review"])
     else:
         st.caption("Fast estimate from benchmark history. No candidate validation fits.")
     rows = run["ranking"]
@@ -326,7 +327,8 @@ def upload_page():
 
     categorical = [n for n in kept if n in text or n in codes]
     # changing any choice makes the old results wrong, so hide them.
-    choice = (key, target, group, ignored, categorical, method, use_history)
+    split_key = (key, target, group, ignored, categorical)
+    choice = (split_key, method, use_history)
     table = recommendation_history()
     timeout = TIMEOUT
     if not file and example == "MiniBooNE":
@@ -343,20 +345,31 @@ def upload_page():
             ids = None if group is None else data.loc[data[target].notna(), group].reset_index(drop=True)
             X, y, train, test, features = automl.prepare(data, target, categorical, ignored, ids=ids)
             wins, extra_fits, note = None, 0, ""
+            ranking = automl.rank_algorithms(features, table)
             if compare:
-                with st.spinner("Validating five classifiers on training rows…"):
-                    ranking, wins, extra_fits, note = validated_ranking(
-                        X.iloc[train], y.iloc[train], categorical, None if ids is None else ids.iloc[train],
-                        features, table, method, use_history,
-                    )
-            else:
-                ranking = automl.rank_algorithms(features, table)
+                preview = st.empty()
+                preview.caption(f"Initial estimate from history · {MODEL_NAMES[ranking.iloc[0].algorithm]}")
+                training = X.iloc[train], y.iloc[train], categorical, None if ids is None else ids.iloc[train]
+                try:
+                    with st.spinner("Validating five classifiers on training rows…"):
+                        # switching aggregation rules does not change the training folds.
+                        previous, trials = st.session_state.get("validation_scores", (None, None))
+                        if previous != split_key:
+                            trials = validation.repeat_scores(*training, timeout=TIMEOUT)
+                            st.session_state["validation_scores"] = split_key, trials
+                        ranking, wins, extra_fits, note = validated_ranking(
+                            *training, features, table, method, use_history, trials,
+                        )
+                except TimeoutError as error:
+                    note = f"{error} Showing the estimate from history."
+                finally:
+                    preview.empty()
         except (ValueError, MemoryError) as error:
             st.error(str(error))
             return
         outcomes = {}
         run = {"choice": choice, "X": X, "features": features, "ranking": ranking,
-               "outcomes": outcomes, "validated": compare, "wins": wins,
+               "outcomes": outcomes, "validated": wins is not None, "wins": wins,
                "extra_fits": extra_fits, "review": note}
         show_ranking(run, table, reference)
         if compare:

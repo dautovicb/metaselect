@@ -62,6 +62,50 @@ panels the mean covered 95/132 and 41/60, compared with 90/132 and 43/60
 for the default. This exploratory measure gives two chances to include a
 winner and earns no credit toward exact first-choice accuracy.
 
+## Performance follow-up
+
+We refit the initial three repeats on the same 36 studies after changing how
+rare duplicates are split. The first comparison fixes the original test rows
+and reuses their measured scores. Six default picks changed, with the same
+total hits. The mean macro-F1 gap to the winner rose from 0.01110 to 0.01248.
+
+| Test rows | Default hits by seed | Default total | Three-repeat mean hits by seed | Mean total |
+|---|---|---:|---|---:|
+| Original run | 21, 21, 16 | 58/108 | 22, 19, 18 | 59/108 |
+| Fixed after changes | 21, 20, 17 | 58/108 | 22, 19, 17 | 58/108 |
+| New splitter throughout | 18, 23, 18 | 59/108 | 19, 22, 20 | 61/108 |
+
+The new splitter changed 33 of the 108 test sets. We refit all five assessment
+models on each changed partition. Those totals cannot establish an accuracy
+gain on identical data. The separate seed 42 check stayed at 17/36 for the
+default and 18/36 for the mean in both comparisons. These studies contain
+complete records, so they do not measure the effect on incomplete uploads.
+
+[Changed scores](performance.csv) record updated validation scores on the
+original partitions (`frozen`) and results for changed partitions (`live`).
+The replay applies both updates in order, keyed by study and seed.
+
+### Local timing
+
+On an Apple M1, these medians cover preparation through ranking with the
+history table loaded. They exclude rendering and the five final model fits.
+Each median uses three runs, with the worker pool running for the new
+validation timings. The first 9,000-row run took 6.41 s before and 4.82 s
+after, including worker startup.
+
+| Input and action | Before | After |
+|---|---:|---:|
+| 9,000 rows, six numeric predictors, validated ranking | 6.15 s | 3.10 s |
+| Same table with one duplicate, fast estimate | 1.36 s | 0.16 s |
+| Titanic, validated ranking | 3.42 s | 2.06 s |
+
+The numeric example used NumPy seed 41, standard normal predictors and
+the sign of the first two predictors plus standard normal noise as the
+target. The 15 validation scores matched exactly. On Titanic the updated
+missing-value grouping gave 1,030 groups instead of 843. The default pick
+changed from random forest to logistic regression on the new partition.
+Keeping the old training rows reproduced the original scores exactly.
+
 ## Checks and reproduction
 
 The [manifest](sources.csv) gives each source, checksum, target, predictors
@@ -76,7 +120,8 @@ SHA-256 `07f69c22ef03a3b27caf0d464afc373a17ee1daa3c5400fb0454879d76dc3344`.
 The last five columns contain the held-out macro-F1 scores.
 
 From the project root, run `python -m results.stability.replay` for the
-offline comparison. To repeat the training, run
+offline comparison. To reproduce the original training splits, use commit
+`0a86af1`. To train with the current splitter, run
 `python -m results.stability.refit data/cache/stability` with a new output
 directory. It downloads the public source files, verifies checksums and
 saves decisions before scoring. The recorded run used Python 3.13.9 on

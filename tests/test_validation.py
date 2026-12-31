@@ -90,7 +90,8 @@ def test_dashboard_validates_only_training_rows_and_keeps_holdout_out_of_ranking
 
     from src.benchmark import ROOT
 
-    def validate(X, y, categorical, ids):
+    def validate(X, y, categorical, ids, *, timeout):
+        assert timeout == 60
         assert X.index.equals(y.index)
         assert "ticket" not in X and ids.name == "ticket"
         assert ids.index.equals(X.index)
@@ -147,9 +148,9 @@ def test_missing_numbers_link_possible_median_matches_in_affected_buckets_only()
     assert len(set(links[[0, 1, 2, 3, 4, 6]])) == 1 and links[5] != links[0]
 
 
-def test_no_complete_predictor_cannot_safely_separate_possible_matches():
+def test_incomplete_columns_still_separate_conflicting_rows():
     X = pd.DataFrame({"x": [np.nan, 1, 2], "z": [1, np.nan, 2]})
-    assert len(set(validation.groups(X, []))) == 1
+    np.testing.assert_array_equal(validation.groups(X, []), [0, 0, 1])
 
 
 def test_imputation_never_joins_separate_training_and_assessment_groups():
@@ -165,3 +166,41 @@ def test_imputation_never_joins_separate_training_and_assessment_groups():
             known = pre.fit_transform(X.iloc[train])
             held = pre.transform(X.iloc[test])
             assert set(map(tuple, known)).isdisjoint(map(tuple, held))
+
+
+def test_sparse_missing_values_do_not_merge_distinct_uploads():
+    x = np.random.default_rng(41).normal(size=(1000, 10))
+    np.fill_diagonal(x, np.nan)
+    frame = pd.DataFrame(x, columns=list("abcdefghij"))
+    assert len(np.unique(validation.groups(frame, []))) == len(frame)
+    data = frame.assign(label=np.arange(len(x)) % 2)
+    _, _, train, test, _ = automl.prepare(data, "label", [])
+    assert (len(train), len(test)) == (800, 200)
+
+
+def test_rare_duplicates_keep_groups_and_class_balance(monkeypatch):
+    labels = np.arange(9000) % 3
+    links = np.arange(len(labels))
+    links[-1] = links[2]
+    monkeypatch.setattr(validation, "StratifiedGroupKFold", lambda *a, **k: pytest.fail("greedy split"))
+    seen = []
+    for train, held in validation.group_folds(labels, links, 5, 42):
+        assert set(links[train]).isdisjoint(links[held])
+        assert np.all(np.abs(np.bincount(labels[held]) - 600) <= 1)
+        seen.extend(held)
+    assert sorted(seen) == list(range(len(labels)))
+
+
+def test_parallel_repeats_match_serial_with_groups():
+    frame = pd.DataFrame({"x": np.arange(120) // 2, "cat": ["a", "b", "c"] * 40})
+    ids = pd.Series(np.arange(120) // 3)
+    y = pd.Series(np.arange(120) % 2)
+    expected = validation.repeat_scores(frame, y, ["cat"], ids)
+    result = validation.repeat_scores(frame, y, ["cat"], ids, timeout=60)
+    np.testing.assert_array_equal(result, expected)
+
+
+def test_validation_workers_stop_at_timeout():
+    frame = pd.DataFrame({"x": np.arange(120)})
+    with pytest.raises(TimeoutError, match="Validation exceeded"):
+        validation.repeat_scores(frame, frame.x % 2, [], timeout=0.001)

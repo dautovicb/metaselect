@@ -1,6 +1,10 @@
 """Training-only recommendations for labeled uploads."""
+from multiprocessing import TimeoutError as WorkerTimeout
+
 import numpy as np
 import pandas as pd
+from joblib import Parallel, delayed, parallel_config
+from scipy.cluster.hierarchy import DisjointSet
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from sklearn.metrics import f1_score
@@ -58,15 +62,33 @@ def _imputation_groups(X, categorical):
     if not incomplete:
         return _profiles(X, categorical)
 
-    # A missing number can become equal to an observed one after fold-specific
-    # imputation. Only coarsen buckets containing at least one such row.
+    # conflicting observations rule out a match under any training median.
     buckets = _profiles(X.drop(columns=incomplete), categorical)
-    affected = np.isin(buckets, buckets[missing])
-    if affected.all():
+    if len(np.unique(buckets)) == len(X):
         return buckets
-    codes = buckets.copy()
-    codes[~affected] = len(X) + _profiles(X.iloc[~affected], categorical)
-    return pd.factorize(codes)[0]
+    profiles = _profiles(X, categorical)
+    _, first = np.unique(profiles, return_index=True)
+    keys = buckets[first]
+    if len(np.unique(keys)) == len(first):
+        return profiles
+    ordered = np.argsort(keys)
+    ends = np.bincount(keys).cumsum()
+    starts = np.r_[0, ends[:-1]]
+    values = finite_numbers(X[incomplete].iloc[first]).to_numpy(dtype="float32")
+    links = DisjointSet(range(len(first)))
+    for i in np.flatnonzero(missing[first]):
+        key = keys[i]
+        candidates = ordered[starts[key]:ends[key]]
+        for col in np.flatnonzero(~np.isnan(values[i])):
+            observed = values[candidates, col]
+            candidates = candidates[np.isnan(observed) | (observed == values[i, col])]
+            if len(candidates) == 1:
+                break
+        for j in candidates:
+            links.merge(i, j)
+    # matches through different missing columns can link rows transitively.
+    components = np.array([links[i] for i in range(len(first))])
+    return pd.factorize(components[profiles])[0]
 
 
 def groups(X, categorical, ids=None):
@@ -84,10 +106,16 @@ def groups(X, categorical, ids=None):
 
 
 def group_folds(y, links, folds, seed):
-    n = len(np.unique(links))
+    unique, first, inverse = np.unique(links, return_index=True, return_inverse=True)
+    n = len(unique)
     if n < folds:
         raise ValueError(f"Need at least {folds} independent groups for this split.")
-    # Greedy stratification is slow on large, nearly unique uploads.
+    # a few duplicates should not force a greedy search for every singleton.
+    if n >= 0.99 * len(y):
+        splitter = StratifiedKFold(folds, shuffle=True, random_state=seed)
+        splits = splitter.split(first, np.asarray(y)[first])
+        return ((np.flatnonzero(np.isin(inverse, train)), np.flatnonzero(np.isin(inverse, test)))
+                for train, test in splits)
     strategy = GroupKFold if n > 10_000 else StratifiedGroupKFold
     return strategy(folds, shuffle=True, random_state=seed).split(y, y, links)
 
@@ -118,13 +146,21 @@ def conservative(scores):
     return scores[keep].min(axis=0)
 
 
-def repeat(X, labels, categorical, links, seed, *, expanded=False, algorithms=ALGORITHMS):
-    """Score selected candidates on identical held-out rows in each fold."""
-    folds = 5 if expanded else 3
+def _sample_rows(X, labels, links, seed, expanded):
     cap = min(5000, max(300, 1_200_000 // X.shape[1])) * (2 if expanded else 1)
     pos = sample(labels, cap, seed)
-    X, y, links = X.iloc[pos], labels[pos], links[pos]
-    if len(np.unique(links)) == len(pos):
+    return X.iloc[pos], labels[pos], links[pos]
+
+
+def repeat(X, labels, categorical, links, seed, *, expanded=False, algorithms=ALGORITHMS):
+    """Score selected candidates on identical held-out rows in each fold."""
+    rows = _sample_rows(X, labels, links, seed, expanded)
+    return _fold_scores(*rows, categorical, seed, expanded, algorithms)
+
+
+def _fold_scores(X, y, links, categorical, seed, expanded, algorithms):
+    folds = 5 if expanded else 3
+    if len(np.unique(links)) == len(y):
         splits = StratifiedKFold(folds, shuffle=True, random_state=seed).split(X, y)
     else:
         splits = group_folds(y, links, folds, seed)
@@ -157,16 +193,29 @@ def repeat(X, labels, categorical, links, seed, *, expanded=False, algorithms=AL
     return [f1_score(y, pred, average="macro", zero_division=0) for pred in guesses]
 
 
-def repeat_scores(X, y, categorical, ids=None, *, expanded=False):
+def repeat_scores(X, y, categorical, ids=None, *, expanded=False, timeout=None,
+                  algorithms=ALGORITHMS, seeds=None):
     """Only pass the outer training partition. All candidates share each validation fold."""
     if not X.index.equals(y.index) or y.isna().any():
         raise ValueError("Expected aligned training rows with known labels.")
     labels = np.unique(y, return_inverse=True)[1]
     links = groups(X, categorical, ids)
-    with threadpool_limits(limits=1):
+    if seeds is None:
         seeds = EXPANDED_SEEDS if expanded else SEEDS
-        return np.array([repeat(X, labels, categorical, links, seed, expanded=expanded)
-                         for seed in seeds])
+    # offline evaluations already parallelize across studies.
+    if timeout is None:
+        with threadpool_limits(limits=1):
+            return np.array([repeat(X, labels, categorical, links, seed, expanded=expanded,
+                                    algorithms=algorithms) for seed in seeds])
+
+    # sample before dispatch so workers never receive copies of a large upload.
+    jobs = (delayed(_fold_scores)(*_sample_rows(X, labels, links, seed, expanded),
+                                  categorical, seed, expanded, algorithms) for seed in seeds)
+    try:
+        with parallel_config(backend="loky", inner_max_num_threads=1):
+            return np.array(Parallel(n_jobs=3, timeout=timeout, idle_worker_timeout=60)(jobs))
+    except WorkerTimeout as exc:
+        raise TimeoutError(f"Validation exceeded {timeout} seconds.") from exc
 
 
 def scores(X, y, categorical, ids=None):
