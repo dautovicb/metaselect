@@ -144,3 +144,44 @@ def test_dashboard_five_repeat_mean_keeps_outer_test_rows_out(monkeypatch):
     assert any("95 validation fits" in text.value for text in app.caption)
     next(r for r in app.radio if r.label == "Validation method").set_value("Conservative").run()
     assert not any("95 validation fits" in text.value for text in app.caption)
+
+
+def test_mean_order_resolves_close_scores_without_rewriting_estimates():
+    initial = np.tile([.89, .90, .88, .86, .87], (3, 1))
+    np.testing.assert_array_equal(adaptive.mean_order(initial), [0, 1, 2, 4, 3])
+    # a consistent deficit across repeats is evidence against overriding the leader.
+    steady = np.tile(initial[0], (5, 1))
+    np.testing.assert_array_equal(adaptive.mean_order(steady), [1, 0, 2, 4, 3])
+    varied = steady.copy()
+    varied[:, 0] = [.85, .95, .88, .90, .90]
+    np.testing.assert_array_equal(adaptive.mean_order(varied), [0, 1, 2, 4, 3])
+    varied[:, 0] -= .02
+    assert adaptive.mean_order(varied)[0] == 1
+
+
+@pytest.mark.parametrize("method,gap,extra_fits,winner", [
+    ("Three-repeat mean with near ties", .005, 0, "logistic_regression"),
+    ("Paired recheck", .02, 0, "knn"),
+    ("Paired recheck", .005, 50, "knn"),
+])
+def test_mean_validation_budget_and_holdout_isolation(monkeypatch, method, gap, extra_fits, winner):
+    calls, training = [], []
+
+    def repeat(X, y, categorical, ids, *, expanded=False):
+        calls.append((X.index.tolist(), expanded))
+        return np.tile([.9 - gap, .9, .5, .4, .3], (2 if expanded else 3, 1))
+
+    monkeypatch.setattr(validation, "repeat_scores", repeat)
+    monkeypatch.setattr(automl, "train_models", lambda X, y, train, *args: training.extend(train) or [])
+    app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=40).run()
+    choice = next(r for r in app.radio if r.label == "Validation method")
+    choice.set_value(method + " (experimental)").run()
+    app.button[0].click().run()
+    assert not app.exception and not app.error
+    run = app.session_state["run"]
+    assert 0 < len(training) < len(run["X"])
+    assert calls == [(training, False)] + ([(training, True)] if extra_fits else [])
+    assert run["extra_fits"] == extra_fits
+    assert run["ranking"].iloc[0].algorithm == winner
+    scores = run["ranking"].set_index("algorithm").predicted_macro_f1
+    assert scores["logistic_regression"] == pytest.approx(.9 - gap)

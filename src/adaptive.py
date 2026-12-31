@@ -10,6 +10,7 @@ from .benchmark import ALGORITHMS, ROOT
 from .meta_evaluation.metrics import candidate_order
 
 GAP = 0.005
+MEAN_GAP = 0.01
 EXTRA_SEED = 211
 DESCRIPTORS = ["n_samples", "n_features", "n_classes", "imbalance_ratio",
                "numeric_ratio", "missing_ratio", "max_fisher_score"]
@@ -58,6 +59,30 @@ def historical_preference(table, features, *, exclude=()):
     return np.average(ranks, axis=0, weights=weights.loc[ranks.index])
 
 
+def close_means(scores):
+    """Identify candidates within one macro-F1 point of the best mean."""
+    return np.flatnonzero(scores.max() - scores <= MEAN_GAP + 1e-12)
+
+
+def _contenders(trials, scores, ranked, gap):
+    # repeated folds share rows, so this measures sensitivity rather than confidence.
+    differences = trials[:, ranked[0], None] - trials[:, ranked]
+    se = differences.std(axis=0, ddof=1) / np.sqrt(len(trials))
+    return ranked[scores[ranked[0]] - scores[ranked] <= np.minimum(gap, se)]
+
+
+def mean_order(trials):
+    """Break near ties by benchmark order without altering the reported macro-F1."""
+    means = trials.mean(axis=0)
+    order = candidate_order(means)
+    if len(trials) == len(validation.SEEDS):
+        eligible = close_means(means)
+    else:
+        eligible = _contenders(trials, means, order, MEAN_GAP)
+    winner = eligible.min()
+    return np.r_[winner, order[order != winner]]
+
+
 def review(X, y, categorical, ids, trials):
     """Pass the original training rows and their three score vectors in benchmark order."""
     trials = np.asarray(trials, dtype=float)
@@ -95,10 +120,7 @@ def review(X, y, categorical, ids, trials):
     scores[indices] = (trials[:, indices].mean(axis=0) + np.asarray(extra)) / 2
     ranked = indices[candidate_order(scores[indices])]
     order = np.concatenate([ranked, order[~keep[order]]])
-    # Paired repeat variation is a diagnostic, not an independent-sample interval.
-    differences = trials[:, ranked[0], None] - trials[:, ranked]
-    se = differences.std(axis=0, ddof=1) / np.sqrt(len(trials))
-    eligible = ranked[scores[ranked[0]] - scores[ranked] <= np.minimum(GAP, se)]
+    eligible = _contenders(trials, scores, ranked, GAP)
     return Review(scores, order, finalists, tuple(extra), tuple(eligible), "Five-fold recheck")
 
 
