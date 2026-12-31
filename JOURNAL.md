@@ -81,3 +81,19 @@ Started from `af2c323` on the local improvement branch. The [protocol](results/a
 Implemented two experimental options under Advanced settings. The first rechecks uncertain choices with five folds on up to twice the rows. The second uses a similarity-weighted historical ranking only for near ties and requires independent sources. Built the [history list](data/screened_history.csv) from prior overlap, target-code, entity, temporal and target-definition audits. Entire flagged families were removed, leaving 50 tasks from 46 OpenML families. No new study outcomes enter the history.
 
 At 15:12 Sarajevo time the three recommendations on each of 72 splits were fixed, with SHA-256 hashes of every choice and initial score record written before the first assessment fit. The 14 focused tests passed. Code, data and results remain local.
+
+### First assessment and post-fit audit
+
+On 72 splits from 24 studies the original selector scored 31 hits, the five-fold recheck 29 and the historical tie-breaker 30. Exact ties received full credit. Rechecking changed 20 picks. Six changes gained a win and eight lost one. The recheck reduced mean loss from 0.02351 to 0.02136 macro-F1. The 95% paired study interval for its top-1 gain was −12.50 to +6.94 points. Only four studies had any one classifier that won or tied on every split.
+
+The [audit](results/adaptive/original_audit.csv) repeated the selected model fits, checked the scores against the assessment records and compared model inputs after fitting transformations strictly on training rows. The hybrid's average training lead was 14.75 macro-F1 points. Agreement between training-only validation averages and mean test scores does not rule out selection errors or overfitting.
+
+Matching raw profiles missed 637 test rows across seven splits where median imputation made inputs identical. The matches involved AirBnB, SLID and politicalInformation. They may include genuinely different people or listings. On the other 21 studies, exact hits were 28/63, 27/63 and 26/63. A source review also identified a possible relationship between the Galton study and previously examined Galton family data. Keeping that possible relative out of this sensitivity check gave 26, 25 and 24 hits in 60 trials. All 24 studies remain in the primary table. The screened OpenML prior contains none of these studies.
+
+### Imputation safeguard
+
+Group potential median matches before each split. For rows matching on the complete numeric and categorical inputs, coarsen the group only where at least one row has a missing numeric value. Retain exact profiles in unaffected groups and still link identities transitively. This uses no fitted medians, no outcomes and no validation scores. A highly incomplete table can have too few remaining groups for a safe split. Added tests for that case, transitive ID links and disjoint transformed inputs. Replay the five studies with incomplete numeric predictors on all three seeds, leaving the 19 unaffected studies unchanged. This is an audit of previously assessed studies.
+
+### Independent bootstrap experiment
+
+[Second design](results/adaptive/bootstrap_protocol.md) and [manifest](results/adaptive/bootstrap_panel.csv). On 20 separately sourced tasks, compare the baseline with the probability of winning on resampled groups of out-of-fold predictions. Every candidate gets the same 512 draws in each of three repeats. The method is run outside the application pending evidence. Use complete records for the stated predictors. Check the actual transformed train and test matrices for matches, with linked flock and address IDs where supplied.

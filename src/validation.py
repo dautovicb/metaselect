@@ -44,9 +44,33 @@ def _profiles(X, categorical):
     return profiles
 
 
+def _imputation_groups(X, categorical):
+    """Link potential median matches without fitting an imputer on unsplit data."""
+    numeric, _ = split_columns(X, categorical)
+    incomplete = []
+    missing = np.zeros(len(X), dtype=bool)
+    for start in range(0, len(numeric), 32):
+        columns = numeric[start:start + 32]
+        mask = ~np.isfinite(X.iloc[:, columns].to_numpy(dtype=float, na_value=np.nan))
+        missing |= mask.any(axis=1)
+        incomplete.extend(X.columns[columns][mask.any(axis=0)])
+    if not incomplete:
+        return _profiles(X, categorical)
+
+    # A missing number can become equal to an observed one after fold-specific
+    # imputation. Only coarsen buckets containing at least one such row.
+    buckets = _profiles(X.drop(columns=incomplete), categorical)
+    affected = np.isin(buckets, buckets[missing])
+    if affected.all():
+        return buckets
+    codes = buckets.copy()
+    codes[~affected] = len(X) + _profiles(X.iloc[~affected], categorical)
+    return pd.factorize(codes)[0]
+
+
 def groups(X, categorical, ids=None):
     """Keep copies together, including links between different IDs via identical rows."""
-    profiles = _profiles(X, categorical)
+    profiles = _imputation_groups(X, categorical)
     if ids is None:
         return profiles
     ids = ids.astype("string").str.strip().str.normalize("NFC")

@@ -137,3 +137,31 @@ def test_shared_transforms_match_separate_pipelines_with_missing_fold_class():
             expected[i, held] = model.predict(X.iloc[held])
     scores = [validation.f1_score(y, pred, average="macro") for pred in expected]
     np.testing.assert_array_equal(validation.repeat(X, y, ["code"], links, 17), scores)
+
+
+def test_missing_numbers_link_possible_median_matches_in_affected_buckets_only():
+    X = pd.DataFrame({"group": ["a"] * 4 + ["b"] * 3, "value": [np.nan, 2, 3, np.inf, 2, 3, 2]})
+    np.testing.assert_array_equal(validation.groups(X, ["group"]), [0, 0, 0, 0, 1, 2, 1])
+    # An ID connects the first bucket to the two copies in the second one.
+    links = validation.groups(X, ["group"], pd.Series(list("abcdafg")))
+    assert len(set(links[[0, 1, 2, 3, 4, 6]])) == 1 and links[5] != links[0]
+
+
+def test_no_complete_predictor_cannot_safely_separate_possible_matches():
+    X = pd.DataFrame({"x": [np.nan, 1, 2], "z": [1, np.nan, 2]})
+    assert len(set(validation.groups(X, []))) == 1
+
+
+def test_imputation_never_joins_separate_training_and_assessment_groups():
+    # Missingness in different columns can lead to the same median-imputed row.
+    X = pd.DataFrame({"site": np.repeat(np.arange(15), 6),
+                      "a": np.tile([np.nan, 2, 2, 2, 1, 3], 15),
+                      "b": np.tile([2, np.nan, 2, 2, 1, 3], 15)})
+    labels = np.arange(len(X)) % 2
+    links = validation.groups(X, ["site"])
+    for train, test in validation.group_folds(labels, links, 5, 41):
+        for scale in (False, True):
+            pre = validation.preprocessing(X.iloc[train], ["site"], scale)
+            known = pre.fit_transform(X.iloc[train])
+            held = pre.transform(X.iloc[test])
+            assert set(map(tuple, known)).isdisjoint(map(tuple, held))
