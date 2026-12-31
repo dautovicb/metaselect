@@ -11,7 +11,17 @@
 
 In [app.py](../app.py), select a target and check **Advanced settings** for identifiers, names and numeric category codes. The app initially suggests ignoring high-cardinality text fields. Remove predictors that reveal the answer, even when they look like ordinary numeric columns.
 
-The essential calls in [automl.py](../src/automl.py) can be summarized as follows. Here `table` is the recommendation history with supervised descriptors attached.
+For repeated subjects, select **Keep rows together by ID**. The app excludes that column from predictors and groups linked IDs, duplicate profiles and potential matches after median imputation. Grouped data need five independent groups. When at least 99% of rows represent distinct groups, the splitter stratifies by the first label in each group.
+
+**Rank and compare** runs [validation](../src/validation.py) on the training partition. Three workers each score five classifiers on the same three folds within a repeat. Preprocessing is fitted separately in each fold. The default drops the repeat furthest from the median scores, then ranks each classifier by its lower remaining macro-F1. The displayed win count includes ties across all three repeats.
+
+**Advanced settings** can average three repeats, add two five-fold repeats, or recheck close leaders. The session reuses the initial 45 fits for unchanged inputs. Use historical tie-breaking with data independent of the [reference datasets](../data/screened_history.csv). Fit-time comparisons exclude validation.
+
+Uploads queue for the shared workers. If initial validation times out after 60 seconds, the dashboard keeps the fast estimate. A timeout, memory limit or infeasible split during an optional check leaves the initial conservative ranking in place.
+
+### Fast estimates
+
+[automl.py](../src/automl.py) uses the recommendation history to produce the initial estimate. Here `table` includes the supervised descriptors.
 
 ```python
 X, y, train, test, features = prepare(data, target, categorical, ignored)
@@ -33,7 +43,7 @@ The ranker sorts by relevance. The app reorders the other two predictions to mat
 
 ## Reading a recommendation
 
-- **Top recommendation** is first in the ranker’s order.
+- **Top recommendation** is first in the displayed ranking.
 - **Fastest fit** minimizes estimated fit time across all five candidates.
 - **Best trade-off** minimizes estimated fit time among candidates at most two percentage points below the first choice’s estimated score. If that estimate is 90%, every estimate of at least 88% qualifies, including one above 90%. One card can carry several labels.
 
@@ -47,4 +57,4 @@ Changing the time reference reuses the measured results. A 3-second fit against 
 
 ## Research views
 
-**Recommenders** compares saved methods, tuning diagnostics and learning curves. Teal identifies the upload ranker. **Datasets** shows individual held-out predictions. **Algorithms** counts measured wins, fit times and first choices on complete tasks. Each tied winner receives credit. Its failure list also includes incomplete tasks.
+**Recommenders** compares saved methods, tuning diagnostics and learning curves. Teal identifies the fast ranker. **Datasets** shows individual held-out predictions. **Algorithms** counts measured wins, fit times and first choices on complete tasks. Each tied winner receives credit. Its failure list also includes incomplete tasks.

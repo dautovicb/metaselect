@@ -1,7 +1,7 @@
 """Rank, train and compare the five candidates on one uploaded table."""
 import json
-from pathlib import Path
 import pickle
+from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import numpy as np
@@ -9,14 +9,15 @@ import pandas as pd
 from sklearn.metrics import accuracy_score, precision_recall_fscore_support
 from xgboost import XGBRanker, XGBRegressor
 
+from . import validation
 from .benchmark import ALGORITHMS
 from .benchmark.execution import run_worker
 from .benchmark.memory import check_matrix
-from .datasets.splits import split_dataset
+from .datasets.splits import SPLIT_SEED, split_dataset
 from .meta_dataset import SPLIT
 from .meta_evaluation import preprocess
-from .meta_evaluation.ranking import RANKER_PARAMETERS
 from .meta_evaluation.metrics import candidate_order
+from .meta_evaluation.ranking import RANKER_PARAMETERS
 from .meta_evaluation.regression import PARAMETERS
 from .meta_evaluation.training_time import predict_seconds
 from .meta_features import FEATURE_COLUMNS, extract_meta_features
@@ -28,17 +29,27 @@ UPLOAD_COLUMNS = QUALITY_COLUMNS + FISHER_COLUMNS
 MAX_CLASSES = 50
 
 
-def prepare(data, target, categorical, ignored=()):
-    """Split the upload like the benchmark and describe its training rows."""
+def prepare(data, target, categorical, ignored=(), *, ids=None):
+    """Hold out linked rows together and describe the remaining training partition."""
     # a row without an answer cannot be used for training or scoring.
     data = data.dropna(subset=[target]).reset_index(drop=True)
     y = data[target].astype(str)
-    X = data.drop(columns=[target, *ignored])
+    excluded = [target, *ignored] if ids is None else [target, *ignored, ids.name]
+    X = data.drop(columns=excluded)
     if y.nunique() > MAX_CLASSES:
         raise ValueError(f"{target} has {y.nunique()} classes. Pick a target with at most {MAX_CLASSES}.")
-    train, test, _, _ = split_dataset(X, y)
+    if X.empty or y.nunique() < 2:
+        raise ValueError("Need at least one input feature and two target classes.")
+    links = validation.groups(X, categorical, ids)
+    if len(np.unique(links)) == len(X):
+        train, test, _, _ = split_dataset(X, y)
+    else:
+        train, test = next(validation.group_folds(y, links, 5, SPLIT_SEED))
+        if y.iloc[train].nunique() != y.nunique():
+            raise ValueError("Training groups must contain every class.")
     check_matrix(X, train, categorical)
     X_train, y_train = X.iloc[train], y.iloc[train]
+    validation.check_target(X_train, y_train)
     features = extract_meta_features(X_train, y_train, categorical_columns=categorical)
     supervised = extract_supervised_features(X_train, y_train, categorical_columns=categorical)
     features.update(supervised)
@@ -73,6 +84,16 @@ def rank_algorithms(features, table):
                          "estimated_fit_seconds": seconds[order]})
 
 
+def rerank(estimates, scores, order=None):
+    # validation changes the ranking and scores, but the fit time estimates still apply.
+    if order is None:
+        order = candidate_order(scores)
+    rows = estimates.set_index("algorithm").loc[np.array(ALGORITHMS)[order]].reset_index()
+    rows["rank"] = np.arange(1, len(rows) + 1)
+    rows["predicted_macro_f1"] = scores[order]
+    return rows
+
+
 def recommendations(ranking, tolerance_pp=2.0):
     """Choose from quality-ranked candidates, breaking time ties by quality."""
     if not 0 <= tolerance_pp <= 100:
@@ -98,7 +119,7 @@ def train_models(X, y, train, test, categorical, timeout):
         (folder / "data.pkl").write_bytes(pickle.dumps((X, y, train, test)))
         row = {"categorical_columns": json.dumps(categorical)}
         for name in ALGORITHMS:
-            yield name, run_worker(folder, dict(row=row, algorithm=name, config={}), timeout)
+            yield name, run_worker(folder, {"row": row, "algorithm": name, "config": {}}, timeout)
 
 
 def compare(outcomes, ranking):

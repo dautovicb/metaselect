@@ -4,7 +4,7 @@
 Machine Learning: Supervised Techniques · 2026/2027<br>
 Beriz Dautović, Ibrahim Čajlaković, Kerim Fetić and Nedžma Husić
 
-Which classifier should you try first on a new dataset? MetaSelect learns from **168 OpenML classification tasks** to recommend logistic regression, k-nearest neighbors, a decision tree, a random forest or XGBoost. Upload a labeled CSV to get a ranking, estimate fit times and check the recommendation against all five classifiers.
+Which classifier should you try first on a new dataset? MetaSelect compares logistic regression, k-nearest neighbors, a decision tree, a random forest and XGBoost. Upload a labeled CSV for a fast estimate based on **168 OpenML tasks** or validate the ranking on your own training rows.
 
 [Research findings](docs/experiments.md) · [Architecture](docs/architecture.md) · [Reproduction guide](docs/reproduction.md)
 
@@ -12,7 +12,7 @@ Which classifier should you try first on a new dataset? MetaSelect learns from *
 
 ## Quick start
 
-From the project root, using Python 3.14 on macOS or Linux, run
+From the project root, using Python 3.13 or 3.14 on macOS or Linux, run
 
 ```sh
 python -m venv .venv
@@ -21,13 +21,29 @@ python -m pip install -r requirements.txt
 python -m streamlit run app.py
 ```
 
-Choose **Titanic → Rank and compare** for a short demonstration. **Estimate only** skips fitting the five candidates. Both bundled examples run offline after installation. The [dashboard guide](docs/architecture.md) explains how to interpret the cards and run the larger MiniBooNE timing example.
+Choose **Titanic → Rank and compare** to rank five classifiers by repeated cross-validation on the training rows, then measure their performance on the held-out rows. **Estimate only** uses benchmark history and skips the candidate fits. Both examples work offline.
 
-## Research questions and findings
+For repeated patients, sites or devices, choose their ID in **Advanced settings**. The app keeps linked records together and excludes the ID from predictors. See the [dashboard guide](docs/architecture.md) for limits and timing.
+
+## How often does validation pick the winner?
+
+We checked the first recommendation against the highest held-out macro-F1 on [36 studies](results/stability/README.md) covering 137,813 complete records. Each study used three splits (seeds 41, 83 and 137). Exact ties count as wins. Both rules use 45 validation fits, with five classifiers on three folds across three repeats.
+
+| Test partitions | Conservative (default) | Three-repeat mean |
+|---|---:|---:|
+| Original evaluation | 58/108 (53.70%) | 59/108 (54.63%) |
+| Original test rows after optimization | 58/108 (53.70%) | 58/108 (53.70%) |
+| Current splitter throughout | 59/108 (54.63%) | 61/108 (56.48%) |
+
+The faster grouping rule changed 33 test sets. On fixed test rows, the default changed six picks and its mean macro-F1 gap to the winner rose from 0.01110 to 0.01248. An experimental top-two reranker gained seven wins and lost seven on those same splits. We kept the default. No method reached 65%.
+
+**Ranking time.** On an Apple M1 with 9,000 synthetic rows and six numeric predictors, parallel validation cut the median time to a ranking from 6.15 s to 3.10 s across three warm runs. The first parallel run took 4.82 s. These measurements exclude rendering and the five final fits. Concurrent uploads queue for the shared workers.
+
+## Fast estimates on OpenML
 
 Can dataset descriptors improve on always choosing the most frequent winner? Does directly ranking classifiers give better first choices than predicting their scores? How much training time could we avoid by fitting one classifier?
 
-We held out entire dataset families in five folds. **Regret** is the difference between the best measured macro-F1 and the selected classifier’s macro-F1. **Top-1** and **top-3** measure how often the recommendation or shortlist includes a winner. Each of the 137 families with complete comparisons receives equal weight.
+The OpenML benchmark covers 168 tasks in 145 families. Of 840 classifier runs, 823 succeeded. We held out entire dataset families in five folds and evaluated the recommenders on 160 complete tasks. These family-weighted scores use different data and weighting from the 108-split study. **Regret** is the difference between the best measured macro-F1 and the selected classifier’s macro-F1. **Top-1** and **top-3** measure how often the recommendation or shortlist includes a winner. Each of the 137 families with complete comparisons receives equal weight.
 
 | Recommender | Mean regret ↓ | Top-1 ↑ | Top-3 ↑ |
 |---|---:|---:|---:|
@@ -40,7 +56,7 @@ We held out entire dataset families in five folds. **Regret** is the difference 
 
 The [baseline](results/baseline/summary.csv) and [feature comparison](results/supervised/summary.csv) show why the objective matters. The Fisher ranker picked a winner most often among these methods. Regression with mutual information lost less macro-F1 on average when evaluated as a selection rule.
 
-Fitting only the Fisher ranker’s first choice would have avoided **61.65% of aggregate classifier fit time** across 160 complete tasks. This [calculation](docs/evaluation-protocol.md#fit-time-comparison) excludes recommendation, startup and prediction costs.
+Fitting the Fisher ranker’s first choice in place of all five candidates would have avoided **61.65% of aggregate classifier fit time** across 160 complete tasks. This [calculation](docs/evaluation-protocol.md#fit-time-comparison) excludes validation, recommendation, startup and prediction costs. The dashboard fits all five candidates when you request a comparison.
 
 ## How the system works
 
@@ -53,12 +69,16 @@ flowchart LR
     D --> E[Grouped evaluation]
     D --> F[Fit three meta-models]
     G[Uploaded training rows] --> H[New descriptors]
-    H --> I[Rank, score and time estimates]
+    H --> I[Fast rank, score and time estimates]
     F --> I
     I --> J[Streamlit dashboard]
+    G --> K[Training-only cross-validation]
+    K --> J
 ```
 
-The dashboard uses **XGBRanker with Fisher scores** for ordering, **XGBRegressor with mutual information** for macro-F1 estimates and a separate **XGBRegressor** for fit time. A lower-ranked candidate can have a higher estimated score. The [implementation guide](docs/architecture.md) follows one upload through all three models.
+**Rank and compare** shows a provisional estimate while three validation workers run. The default drops the repeat furthest from the median score profile and ranks each candidate by its lower remaining macro-F1. Switching validation methods reuses the initial scores. A timeout during the first batch keeps the historical estimate. A failed optional check keeps the conservative ranking.
+
+The fast estimate uses XGBRanker with Fisher scores for the order and XGBRegressor with mutual information for the card scores. Both modes reuse the same [fit-time estimates](results/training_time/README.md), which were within a factor of two for 71.9% of successful benchmark runs.
 
 ## Experiments
 
@@ -78,6 +98,7 @@ After installation, run the following offline from the repository root. The firs
 ```sh
 python -m src.meta_evaluation
 python -m src.meta_evaluation.supervised
+python -m results.stability.replay
 python -m pytest -q
 ```
 
@@ -85,7 +106,7 @@ The [reproduction guide](docs/reproduction.md) covers all experiments, the [Cola
 
 ## Limitations
 
-Only 823 of 840 classifier runs succeeded. Excluding incomplete tasks can underrepresent difficult datasets. Each task uses one holdout and five fixed classifier configurations. We repeatedly compared methods on the same families, so the observed differences need confirmation on independent datasets. Hardware also affects fit time.
+Excluding eight incomplete OpenML tasks can underrepresent difficult datasets. Each OpenML task uses one holdout and five fixed classifier configurations. The separate validation study uses complete records and reuses observations across splits. We repeatedly compared methods on the same families, so the observed differences need confirmation on independent datasets. Hardware also affects fit time.
 
 ## Data and attribution
 
