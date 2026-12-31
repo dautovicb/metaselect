@@ -9,7 +9,6 @@ from .benchmark import ALGORITHMS, ROOT
 from .meta_evaluation.metrics import candidate_order
 
 GAP = 0.005
-EXTRA_SEED = 211
 DESCRIPTORS = ["n_samples", "n_features", "n_classes", "imbalance_ratio",
                "numeric_ratio", "missing_ratio", "max_fisher_score"]
 
@@ -19,7 +18,6 @@ class Review:
     scores: np.ndarray
     order: np.ndarray
     finalists: tuple
-    extra: tuple
     eligible: tuple
     reason: str
 
@@ -84,26 +82,25 @@ def review(X, y, categorical, ids, trials, *, timeout=None):
     leaders = trials == trials.max(axis=1, keepdims=True)
     close = base[best] - base <= GAP
     if leaders[:, best].all() and close.sum() == 1:
-        return Review(base, order, (), (), (), "Clear training winner")
+        return Review(base, order, (), (), "Clear training winner")
 
     keep = close | leaders.any(axis=0)
     keep[order[:2]] = True
     indices = np.flatnonzero(keep)
     finalists = tuple(ALGORITHMS[i] for i in indices)
     extra, reason = extra_scores(X, y, categorical, ids, timeout=timeout,
-                                 algorithms=finalists, seeds=(EXTRA_SEED,))
+                                 algorithms=finalists, seeds=validation.EXPANDED_SEEDS[:1])
     if extra is None:
-        return Review(base, order, (), (), (), reason)
-    extra = extra[0]
+        return Review(base, order, (), (), reason)
     scores = base.copy()
-    scores[indices] = (trials[:, indices].mean(axis=0) + np.asarray(extra)) / 2
+    scores[indices] = (trials[:, indices].mean(axis=0) + extra[0]) / 2
     ranked = indices[candidate_order(scores[indices])]
     order = np.concatenate([ranked, order[~keep[order]]])
     # Paired repeat variation is a diagnostic, not an independent-sample interval.
     differences = trials[:, ranked[0], None] - trials[:, ranked]
     se = differences.std(axis=0, ddof=1) / np.sqrt(len(trials))
     eligible = ranked[scores[ranked[0]] - scores[ranked] <= np.minimum(GAP, se)]
-    return Review(scores, order, finalists, tuple(extra), tuple(eligible), "Five-fold recheck")
+    return Review(scores, order, finalists, tuple(eligible), "Five-fold recheck")
 
 
 def preferred_order(result, preference=None):

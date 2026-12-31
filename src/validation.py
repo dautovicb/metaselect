@@ -161,12 +161,6 @@ def _sample_rows(X, labels, links, seed, expanded):
     return X.iloc[pos], labels[pos], links[pos]
 
 
-def repeat(X, labels, categorical, links, seed, *, expanded=False, algorithms=ALGORITHMS):
-    """Score selected candidates on identical held-out rows in each fold."""
-    rows = _sample_rows(X, labels, links, seed, expanded)
-    return _fold_scores(*rows, categorical, seed, expanded, algorithms)
-
-
 def _fold_scores(X, y, links, categorical, seed, expanded, algorithms):
     folds = 5 if expanded else 3
     if len(np.unique(links)) == len(y):
@@ -211,22 +205,16 @@ def repeat_scores(X, y, categorical, ids=None, *, expanded=False, timeout=None,
     links = groups(X, categorical, ids)
     if seeds is None:
         seeds = EXPANDED_SEEDS if expanded else SEEDS
-    # offline evaluations already parallelize across studies.
-    if timeout is None:
-        with threadpool_limits(limits=1):
-            return np.array([repeat(X, labels, categorical, links, seed, expanded=expanded,
-                                    algorithms=algorithms) for seed in seeds])
-
     # sample before dispatch so workers never receive copies of a large upload.
-    jobs = (delayed(_fold_scores)(*_sample_rows(X, labels, links, seed, expanded),
-                                  categorical, seed, expanded, algorithms) for seed in seeds)
+    jobs = ((*_sample_rows(X, labels, links, seed, expanded), categorical, seed, expanded, algorithms)
+            for seed in seeds)
+    if timeout is None:
+        # offline evaluations already parallelize across studies.
+        with threadpool_limits(limits=1):
+            return np.array([_fold_scores(*args) for args in jobs])
     try:
         with _validation_lock, parallel_config(backend="loky", inner_max_num_threads=1):
-            return np.array(Parallel(n_jobs=3, timeout=timeout, idle_worker_timeout=60)(jobs))
+            pool = Parallel(n_jobs=3, timeout=timeout, idle_worker_timeout=60)
+            return np.array(pool(delayed(_fold_scores)(*args) for args in jobs))
     except WorkerTimeout as exc:
         raise TimeoutError(f"Validation exceeded {timeout} seconds.") from exc
-
-
-def scores(X, y, categorical, ids=None):
-    """Aggregate the training repeats for callers that only need the ranking."""
-    return conservative(repeat_scores(X, y, categorical, ids))

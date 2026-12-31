@@ -7,12 +7,12 @@ from src.benchmark import ALGORITHMS
 from src.pipelines import CandidatePipeline, build_pipeline
 
 
-def test_conservative_scores_drop_one_whole_repeat_and_break_ties_by_order(monkeypatch):
+def test_conservative_scores_drop_one_whole_repeat_and_break_ties_by_order():
     trials = np.array([[.9, .8, .5, .6, .7], [.8, .9, .6, .7, .5], [.2, .3, .2, .1, .2]])
     scores = validation.conservative(trials)
     np.testing.assert_allclose(scores, [.8, .8, .5, .6, .5])
-    monkeypatch.setattr(automl, "predict_seconds", lambda *_: np.arange(5))
-    ranking = automl.rank_algorithms({}, None, scores=scores)
+    estimates = pd.DataFrame({"algorithm": ALGORITHMS, "estimated_fit_seconds": np.arange(5)})
+    ranking = automl.rerank(estimates.iloc[::-1], scores)
     assert ranking.algorithm.tolist() == [ALGORITHMS[i] for i in (0, 1, 3, 2, 4)]
     assert ranking.estimated_fit_seconds.tolist() == [0, 1, 3, 2, 4]
 
@@ -57,7 +57,7 @@ def test_grouped_holdout_and_validation_never_split_linked_rows(monkeypatch):
 
     monkeypatch.setattr(validation, "preprocessing", lambda *_: Inputs())
     monkeypatch.setattr(CandidatePipeline, "configured_estimator", lambda *_: Probe())
-    validation.scores(X.iloc[train], y.iloc[train], [], data.id.iloc[train])
+    validation.repeat_scores(X.iloc[train], y.iloc[train], [], data.id.iloc[train])
     assert len(prepared) == 18
     for i, rows in enumerate(prepared):
         assert set(rows) == set(train) - set(calls[i // 2 * 5])
@@ -137,7 +137,7 @@ def test_shared_transforms_match_separate_pipelines_with_missing_fold_class():
             model.fit(X.iloc[fit], y[fit])
             expected[i, held] = model.predict(X.iloc[held])
     scores = [validation.f1_score(y, pred, average="macro") for pred in expected]
-    np.testing.assert_array_equal(validation.repeat(X, y, ["code"], links, 17), scores)
+    np.testing.assert_array_equal(validation._fold_scores(X, y, links, ["code"], 17, False, ALGORITHMS), scores)
 
 
 def test_missing_numbers_link_possible_median_matches_in_affected_buckets_only():

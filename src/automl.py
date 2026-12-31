@@ -63,8 +63,11 @@ def _predict_candidates(model, rows, new, columns, **fit_options):
     return model.predict(np.column_stack((test, np.eye(len(ALGORITHMS))))).astype(float)
 
 
-def _fast_estimates(table, new):
+def rank_algorithms(features, table):
+    """Rank complete queries with Fisher features and estimate card scores using MI."""
     rows = table.loc[table.status.eq("ok") & table.macro_f1.between(0, 1)].copy()
+    new = pd.DataFrame([features] * len(ALGORITHMS))
+    new["algorithm"] = ALGORITHMS
 
     # Each ranker query must contain all five classifiers in a contiguous block.
     rows["algorithm"] = pd.Categorical(rows.algorithm, categories=ALGORITHMS, ordered=True)
@@ -75,21 +78,20 @@ def _fast_estimates(table, new):
     order = candidate_order(relevance)
     # Successful fits from incomplete tasks still inform the trade-off and card estimates.
     scores = _predict_candidates(XGBRegressor(**PARAMETERS), rows, new, QUALITY_COLUMNS)
-    return order, scores
-
-
-def rank_algorithms(features, table, *, scores=None):
-    """Rank by validation scores when available and by benchmark history otherwise."""
-    new = pd.DataFrame([features] * len(ALGORITHMS))
-    new["algorithm"] = ALGORITHMS
-    if scores is None:
-        order, scores = _fast_estimates(table, new)
-    else:
-        order = candidate_order(scores)
     seconds = predict_seconds(table, new)
     return pd.DataFrame({"rank": range(1, len(order) + 1), "algorithm": np.array(ALGORITHMS)[order],
                          "predicted_macro_f1": scores[order].clip(0, 1),
                          "estimated_fit_seconds": seconds[order]})
+
+
+def rerank(estimates, scores, order=None):
+    # validation changes the ranking and scores, but the fit time estimates still apply.
+    if order is None:
+        order = candidate_order(scores)
+    rows = estimates.set_index("algorithm").loc[np.array(ALGORITHMS)[order]].reset_index()
+    rows["rank"] = np.arange(1, len(rows) + 1)
+    rows["predicted_macro_f1"] = scores[order]
+    return rows
 
 
 def recommendations(ranking, tolerance_pp=2.0):

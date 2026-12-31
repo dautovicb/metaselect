@@ -48,11 +48,10 @@ def evaluate(source, path, *, assess):
                                      average="macro", zero_division=0)
         else:
             groups = ids.iloc[train] if ids is not None else None
-            for expanded, seeds in [(False, validation.SEEDS), (True, validation.EXPANDED_SEEDS)]:
-                scores = validation.repeat_scores(x, labels, [], groups, expanded=expanded)
-                for repeat, values in zip(seeds, scores, strict=True):
-                    for name, value in zip(ALGORITHMS, values, strict=True):
-                        row[f"cv_{repeat}_{name}"] = value
+            scores = validation.repeat_scores(x, labels, [], groups)
+            for repeat, values in zip(validation.SEEDS, scores, strict=True):
+                for name, value in zip(ALGORITHMS, values, strict=True):
+                    row[f"cv_{repeat}_{name}"] = value
         yield row
 
 
@@ -69,7 +68,7 @@ def refit(folder):
     decisions = trials.join(choices(trials))
     decisions.to_csv(folder / "decisions.csv", index=False)
     result = decisions.merge(panel(True), how="left", validate="one_to_one")
-    print(summary(result).to_string(index=False))
+    summary(result)
     result.to_csv(folder / "fresh.csv", index=False)
 
 

@@ -146,7 +146,7 @@ def performance_charts(rows, score, seconds, *, aggregate=False):
                                                        padding={"right": 60}), width="stretch")
 
 
-def validated_ranking(X, y, categorical, ids, features, table, method, use_history, trials):
+def validated_ranking(training, features, table, method, use_history, trials, estimates):
     """All selection evidence comes from training rows and optional independent history."""
     evidence = validation.conservative(trials)
     note, extra_fits, order = "", 0, None
@@ -154,13 +154,13 @@ def validated_ranking(X, y, categorical, ids, features, table, method, use_histo
         evidence = trials.mean(axis=0)
         note = "Averaged all three validation repeats with equal weight."
     elif method == MEAN_FIVE:
-        extra, note = adaptive.extra_scores(X, y, categorical, ids, timeout=TIMEOUT)
+        extra, note = adaptive.extra_scores(*training, timeout=TIMEOUT)
         if extra is not None:
             evidence = np.vstack((trials, extra)).mean(axis=0)
             extra_fits = 5 * len(ALGORITHMS) * len(extra)
             note = "Averaged three three-fold repeats and two five-fold repeats with equal weight."
     elif method == RECHECK:
-        result = adaptive.review(X, y, categorical, ids, trials, timeout=TIMEOUT)
+        result = adaptive.review(*training, trials, timeout=TIMEOUT)
         evidence, note = result.scores, result.reason
         extra_fits = 5 * len(result.finalists)
         preference = None
@@ -174,11 +174,7 @@ def validated_ranking(X, y, categorical, ids, features, table, method, use_histo
             else:
                 note += " Historical ranks decided the order of the close leaders."
         order = adaptive.preferred_order(result, preference)
-    ranking = automl.rank_algorithms(features, table, scores=evidence)
-    if order is not None:
-        names = [ALGORITHMS[i] for i in order]
-        ranking = ranking.set_index("algorithm").loc[names].reset_index()
-        ranking["rank"] = np.arange(1, len(names) + 1)
+    ranking = automl.rerank(estimates, evidence, order)
     pick = ALGORITHMS.index(ranking.iloc[0].algorithm)
     wins = int(np.sum(trials[:, pick] == trials.max(axis=1)))
     return ranking, wins, extra_fits, note
@@ -186,7 +182,7 @@ def validated_ranking(X, y, categorical, ids, features, table, method, use_histo
 
 def show_ranking(run, table, reference):
     st.subheader("MetaSelect’s recommended ranking")
-    if run["validated"]:
+    if run["wins"] is not None:
         fits = 45 + run["extra_fits"]
         st.caption(f"The recommended classifier won or tied in {run['wins']} of {len(validation.SEEDS)} "
                    f"initial validation repeats. Fit-time comparisons exclude the {fits} validation fits.")
@@ -359,7 +355,7 @@ def upload_page():
                             trials = validation.repeat_scores(*training, timeout=TIMEOUT)
                             st.session_state["validation_scores"] = split_key, trials
                         ranking, wins, extra_fits, note = validated_ranking(
-                            *training, features, table, method, use_history, trials,
+                            training, features, table, method, use_history, trials, ranking,
                         )
                 except TimeoutError as error:
                     note = f"{error} Showing the estimate from history."
@@ -370,8 +366,7 @@ def upload_page():
             return
         outcomes = {}
         run = {"choice": choice, "X": X, "features": features, "ranking": ranking,
-               "outcomes": outcomes, "validated": wins is not None, "wins": wins,
-               "extra_fits": extra_fits, "review": note}
+               "outcomes": outcomes, "wins": wins, "extra_fits": extra_fits, "review": note}
         show_ranking(run, table, reference)
         if compare:
             with st.status("Training five models", expanded=True) as status:

@@ -16,21 +16,21 @@ def training(n=60):
 
 def test_unanimous_clear_pick_does_not_refit(monkeypatch):
     X, y = training()
-    monkeypatch.setattr(validation, "repeat", lambda *a, **kw: pytest.fail("unexpected refit"))
+    monkeypatch.setattr(validation, "repeat_scores", lambda *a, **kw: pytest.fail("unexpected refit"))
     trials = np.tile([.3, .7, .5, .5, .6], (3, 1))
     result = adaptive.review(X, y, [], None, trials)
     np.testing.assert_array_equal(result.scores, validation.conservative(trials))
-    assert not result.extra
+    assert not result.finalists
     assert adaptive.preferred_order(result, [10, 0, 0, 0, 0])[0] == 1
 
 
 def test_extra_fold_picks_only_finalists_and_history_only_resolves_near_ties(monkeypatch):
     X, y = training()
-    def repeat(x, codes, cat, groups, seed, *, expanded, algorithms):
-        assert expanded and seed == 211 and algorithms == ("logistic_regression", "knn")
-        return [.9, .896]
+    def repeat(x, y, cat, ids, *, expanded, algorithms, seeds, timeout):
+        assert expanded and seeds == (211,) and algorithms == ("logistic_regression", "knn")
+        return np.array([[.9, .896]])
 
-    monkeypatch.setattr(validation, "repeat", repeat)
+    monkeypatch.setattr(validation, "repeat_scores", repeat)
     result = adaptive.review(X, y, [], None, CLOSE)
     assert result.eligible == (0, 1)
     np.testing.assert_allclose(result.scores[:2], [.9, .898])
@@ -59,8 +59,7 @@ def test_extra_fold_preserves_groups_and_increases_sample_budget(monkeypatch):
 
     monkeypatch.setattr(CandidatePipeline, "configured_estimator", lambda *_: Estimator())
     # Use unscaled numbers so the probe can recover input row positions.
-    validation.repeat(X, y.to_numpy(), [], np.arange(len(X)) // 2, 211,
-                      expanded=True, algorithms=("decision_tree",))
+    validation.repeat_scores(X, y, [], X.x // 2, expanded=True, seeds=(211,), algorithms=("decision_tree",))
     assert len(seen) == len(set(seen)) == 10000
 
 
@@ -120,7 +119,11 @@ def test_dashboard_recheck_uses_training_rows_and_reports_extra_fits(monkeypatch
     assert any("55 validation fits" in text.value for text in app.caption)
 
 
-def test_dashboard_five_repeat_mean_keeps_outer_test_rows_out(monkeypatch):
+@pytest.mark.parametrize("method, initial, wins, extra_fits, expected", [
+    ("Three-repeat mean (experimental)", [.70, .71, 1.], 1, 0, .8033333333),
+    ("Five-repeat mean (experimental)", [.75, .75, .75], 0, 50, .83),
+])
+def test_dashboard_means_use_training_rows_and_report_fits(monkeypatch, method, initial, wins, extra_fits, expected):
     calls, training = [], []
 
     def repeat(X, y, categorical, ids, *, expanded=False, timeout):
@@ -128,48 +131,24 @@ def test_dashboard_five_repeat_mean_keeps_outer_test_rows_out(monkeypatch):
         calls.append((expanded, X.index.tolist()))
         if expanded:
             return np.tile([.60, .95, .5, .5, .5], (2, 1))
-        return np.tile([.8, .75, .5, .5, .5], (3, 1))
+        return np.array([[.8, score, .5, .4, .3] for score in initial])
 
     monkeypatch.setattr(validation, "repeat_scores", repeat)
     monkeypatch.setattr(automl, "train_models", lambda X, y, train, *args: training.extend(train) or [])
     app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=40).run()
-    method = next(r for r in app.radio if r.label == "Validation method")
-    method.set_value("Five-repeat mean (experimental)").run()
+    next(r for r in app.radio if r.label == "Validation method").set_value(method).run()
     app.button[0].click().run()
     assert not app.exception and not app.error
     run = app.session_state["run"]
     assert 0 < len(training) < len(run["X"])
-    assert calls == [(False, training), (True, training)]
+    assert calls == [(False, training)] + ([(True, training)] if extra_fits else [])
     assert run["ranking"].iloc[0].algorithm == "knn"
-    assert run["wins"] == 0 and run["extra_fits"] == 50
-    assert any("95 validation fits" in text.value for text in app.caption)
+    assert run["ranking"].iloc[0].predicted_macro_f1 == pytest.approx(expected)
+    assert run["wins"] == wins and run["extra_fits"] == extra_fits
+    caption = f"{45 + extra_fits} validation fits"
+    assert any(caption in text.value for text in app.caption)
     next(r for r in app.radio if r.label == "Validation method").set_value("Conservative").run()
-    assert not any("95 validation fits" in text.value for text in app.caption)
-
-
-def test_three_repeat_mean_uses_every_initial_score_and_no_extra_fits(monkeypatch):
-    calls, training = [], []
-    trials = np.array([[.8, .70, .5, .4, .3], [.8, .71, .5, .4, .3], [.8, 1., .5, .4, .3]])
-
-    def repeat(X, y, categorical, ids, *, timeout):
-        assert timeout == 60
-        calls.append(X.index.tolist())
-        return trials
-
-    monkeypatch.setattr(validation, "repeat_scores", repeat)
-    monkeypatch.setattr(automl, "train_models", lambda X, y, train, *args: training.extend(train) or [])
-    app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=40).run()
-    method = next(r for r in app.radio if r.label == "Validation method")
-    assert method.value == "Conservative"
-    method.set_value("Three-repeat mean (experimental)").run()
-    app.button[0].click().run()
-    assert not app.exception and not app.error
-    run = app.session_state["run"]
-    assert 0 < len(training) < len(run["X"]) and calls == [training]
-    assert run["extra_fits"] == 0 and run["wins"] == 1
-    assert run["ranking"].iloc[0].algorithm == "knn"
-    assert run["ranking"].iloc[0].predicted_macro_f1 == pytest.approx(.8033333333)
-    assert any("45 validation fits" in text.value for text in app.caption)
+    assert not any(caption in text.value for text in app.caption)
 
 
 def test_dashboard_reuses_training_scores_and_invalidates_on_input_change(monkeypatch):
@@ -188,11 +167,11 @@ def test_dashboard_reuses_training_scores_and_invalidates_on_input_change(monkey
     method = next(r for r in app.radio if r.label == "Validation method")
     method.set_value("Three-repeat mean (experimental)").run()
     app.button[0].click().run()
-    assert app.session_state["run"]["validated"] and calls == [False]
+    assert app.session_state["run"]["wins"] is not None and calls == [False]
     next(s for s in app.selectbox if s.label == "Keep rows together by ID").select("ticket").run()
     app.button[0].click().run()
     assert not app.exception and not app.error and calls == [False, True]
-    assert not app.session_state["run"]["validated"]
+    assert app.session_state["run"]["wins"] is None
     assert any("Validation exceeded" in w.value for w in app.warning)
 
 

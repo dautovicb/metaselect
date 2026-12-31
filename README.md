@@ -62,13 +62,13 @@ flowchart LR
     K --> J
 ```
 
-**Rank and compare** uses three shared three-fold validation runs. On the 160 historical tasks, replaying the training scores reached **68.00%** family-weighted exact top-1, compared with **50.12%** for the fast ranker. The historical data include overlapping records. On 30 separate UCI studies, the corresponding results were **46.67%** and **38.89%**. See the [local evaluation journal](JOURNAL.md) for the test design and limitations.
+**Rank and compare** ranks the classifiers by validation macro-F1. The fast estimate uses XGBRanker with Fisher scores for the order and XGBRegressor with mutual information for the card scores. Both modes use the same fit-time estimates.
 
 ## Experiments
 
 | Question | Reports |
 |---|---|
-| How often does validation pick the exact winner? | [Matched comparisons](results/matched/README.md) · [Near ties and paired rechecks](results/stability/README.md) |
+| How often does validation pick the exact winner? | [Validation on 108 splits](results/stability/README.md) |
 | How did we validate the benchmark? | [Pilot and CC18](results/history/README.md) · [Collection decisions](docs/dataset-collection.md) |
 | Which methods and features work best? | [Baseline](results/baseline/README.md) · [Supervised features](results/supervised/README.md) · [Ablation](results/ablation/README.md) |
 | How much does the amount of training data matter? | [Learning curves](results/learning_curves/README.md) |

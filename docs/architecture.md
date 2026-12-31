@@ -9,25 +9,45 @@
 
 ## Following an upload
 
-Choose the target and check **Advanced settings** for numeric category codes, ignored fields and a grouping ID. Remove any predictor that only becomes available after the outcome. [Preparation](../src/automl.py) drops rows with missing labels and checks for fields that individually or jointly encode the training target. No automatic check can identify every indirect proxy.
+In [app.py](../app.py), select a target and check **Advanced settings** for identifiers, names and numeric category codes. The app initially suggests ignoring high-cardinality text fields. Remove predictors that reveal the answer, even when they look like ordinary numeric columns.
 
-Identical predictor profiles and matching IDs stay together, including chains of matches. Numbers are compared at tree precision and categories use the pipeline's tokens. The split reserves roughly one fifth for assessment. When at least 99% of rows represent distinct groups, the splitter stratifies the first label of each group and assigns all its rows to that fold. Unequal group sizes or mixed labels can shift class proportions and the assessment fraction. Grouped uploads need at least five independent groups and complete IDs. Neither mode implements a time split.
+For repeated subjects, select **Keep rows together by ID**. The app excludes that column from predictors and groups linked IDs, duplicate profiles and potential matches after median imputation. Grouped data need five independent groups. When at least 99% of rows represent distinct groups, the splitter stratifies by the first label in each group.
 
-### Rank and compare
+**Rank and compare** runs [validation](../src/validation.py) on the training partition. Three workers each score five classifiers on the same three folds within a repeat. Preprocessing is fitted separately in each fold. The default drops the repeat furthest from the median scores, then ranks each classifier by its lower remaining macro-F1. The displayed win count includes ties across all three repeats.
 
-The dashboard shows a provisional pick from benchmark history while three validation workers run. Each worker uses one native thread. Switching methods on the same upload and column settings reuses the three initial score vectors in that session. Each batch of validation repeats has a 60-second worker timeout. Uploads queue for the shared workers so a timeout cannot cancel another upload. An initial timeout uses the historical estimate. If an extra check times out, exceeds memory or lacks independent groups, the dashboard retains the initial conservative ranking and explains why.
+**Advanced settings** can average three repeats, add two five-fold repeats, or recheck close leaders. The session reuses the initial 45 fits for unchanged inputs. Use historical tie-breaking with data independent of the [reference datasets](../data/screened_history.csv). Fit-time comparisons exclude validation.
 
-[Validation](../src/validation.py) fits the five candidates on the same three folds, repeated with seeds 17, 43 and 89. Each repeat pools predictions on the excluded folds to calculate one macro-F1 per classifier. The rule drops the repeat furthest from the five per-classifier medians by mean absolute difference. Each card uses the lower of the two remaining scores. Higher scores rank first, with classifier order resolving ties.
+Uploads queue for the shared workers. If initial validation times out after 60 seconds, the dashboard keeps the fast estimate. A timeout, memory limit or infeasible split during an optional check leaves the initial conservative ranking in place.
 
-The dashboard counts how many times the recommended classifier had the highest validation macro-F1, including exact ties. A count of 3 out of 3 means the choice held up across the three splits. The repeats reuse training rows, so even unanimous agreement cannot establish the probability of winning on new data.
+### Fast estimates
 
-Each fold fits preprocessing on its training rows only. Logistic regression and KNN share the scaled inputs. The three tree models share the unscaled inputs. No learned transforms carry over between folds.
+[automl.py](../src/automl.py) uses the recommendation history to produce the initial estimate. Here `table` includes the supervised descriptors.
 
-Each repeat uses up to 5,000 training rows, fewer on wide tables, with proportional class sampling. Wide or many-class folds use 25 trees for forests and boosting. The app then fits all five full candidates on the same outer training partition and measures them on the untouched test partition. The 60-second limit per final fit excludes validation. The displayed fit-time savings also exclude all 45 validation fits.
+```python
+X, y, train, test, features = prepare(data, target, categorical, ignored)
+ranking = rank_algorithms(features, table)
+best, fastest, tradeoff = recommendations(ranking, tolerance_pp=2.0)
+```
 
-### Estimate only
+`prepare` drops rows with missing targets, separates predictors and labels, checks the 50-class limit, splits the rows and checks the dense matrix memory requirement. Only training rows reach [descriptor extraction](../src/meta_features.py) and [supervised feature extraction](../src/supervised_features.py).
 
-The fast path fits three models on benchmark history. XGBRanker with Fisher scores supplies the order. XGBRegressor with mutual information supplies card scores, so a lower-ranked candidate can have a higher estimate. Both paths use the same training-time regressor. Each card shows macro-F1 and expected fit time. **Best trade-off** picks the fastest candidate within two percentage points of the first choice's score or higher.
+`rank_algorithms` creates five copies of the new description. Each receives a different one-hot candidate identifier. The models fit on the benchmark history at recommendation time. The five identity columns ensure that the same dataset can receive five different predictions.
+
+| Output | Input before identity columns | Training target and eligible rows |
+|---|---|---|
+| Order | 14 descriptors + 2 Fisher summaries | Pairwise relevance from measured macro-F1, five contiguous rows per complete task |
+| Card score | 14 descriptors + 4 mutual information summaries | Macro-F1 for every successful candidate, including partial tasks |
+| Fit time | 14 descriptors | Natural log of positive fit seconds, converted back by exponentiation |
+
+The ranker sorts by relevance. The app reorders the other two predictions to match and clips estimated macro-F1 to [0, 1]. A card showing 80% represents estimated macro-F1 of 0.80. It gives neither accuracy nor a probability of winning.
+
+## Reading a recommendation
+
+- **Top recommendation** is first in the displayed ranking.
+- **Fastest fit** minimizes estimated fit time across all five candidates.
+- **Best trade-off** minimizes estimated fit time among candidates at most two percentage points below the first choice’s estimated score. If that estimate is 90%, every estimate of at least 88% qualifies, including one above 90%. One card can carry several labels.
+
+**Estimate only** stops after recommendation. **Rank and compare** passes the same train and test indices to each model through `train_models`. The app compares predictions on the held-out rows and reports actual fit times. Ordinary uploads allow 60 seconds per candidate. If a fit fails, the five-model time comparison is unavailable. Successful candidates can still be compared individually.
 
 ## Try the examples
 
@@ -38,23 +58,3 @@ Changing the time reference reuses the measured results. A 3-second fit against 
 ## Research views
 
 **Recommenders** compares saved methods, tuning diagnostics and learning curves. Teal identifies the fast ranker. **Datasets** shows individual held-out predictions. **Algorithms** counts measured wins, fit times and first choices on complete tasks. Each tied winner receives credit. Its failure list also includes incomplete tasks.
-
-### Experimental three-repeat mean
-
-Under **Advanced settings**, select **Three-repeat mean** to average the three training macro-F1 scores for each classifier. All repeats count equally. This uses the same folds and 45 fits as the default. The [stability study](../results/stability/README.md) reports exact first choices and the cost of ranking errors on 36 further studies.
-
-### Experimental five-repeat mean
-
-In **Advanced settings**, choose **Five-repeat mean** to average all three initial scores with two further scores from five-fold validation at seeds 211 and 307. Each repeat gets equal weight. The two extra repeats use up to twice the sample budget, capped at 10,000 training rows. The method requires 95 validation fits. The displayed win count refers to the initial three repeats. No historical preferences enter this ranking. See the [matched evaluation](../results/matched/README.md) for accuracy and uncertainty.
-
-### Experimental recheck
-
-Under **Advanced settings**, enable **Recheck close rankings** to spend more time on uncertain decisions. A unanimous training winner more than 0.005 macro-F1 above the runner-up keeps its original ranking. Otherwise the top two, all individual repeat winners and any candidate within 0.005 of the leader receive one more five-fold check with seed 211. It uses up to twice the original sample budget, at most 10,000 rows. The original matrix size guard still applies. If a safe five-fold split is infeasible, the app keeps the original result. Each finalist adds five classifier fits.
-
-Finalists rank first. Their score averages the new check and the mean of the original three training repeats with equal weight. The optional historical preference can change the first choice only within 0.005 macro-F1 and one standard error of the original paired differences. The repeats share records. Their variability measures disagreement, not a formal confidence interval.
-
-Historical ranks are optional. Leave them off for a dataset related to any [reference source](../data/screened_history.csv) or of uncertain origin. The method removes families that could match the training shape. This cannot recognize arbitrary derivatives. It compares training descriptors on percentile scales, averages classifier ranks within each reference family and weights each family by exp(−squared distance). It uses row, column and class counts, imbalance, numeric and missing fractions, and maximum Fisher score. Results on the [study panels](../results/adaptive/README.md) do not support making this the default.
-
-### Potential matches after missing-value handling
-
-For both assessment and training folds, a missing numeric value might be replaced by a value already present in another row. Before any imputation, group by the complete numeric fields and the categorical tokens. Within each bucket, link rows when they agree on every numeric field both rows have observed. Chains of potential matches stay together. Related IDs join these groups. This deliberately groups some distinct observations and can leave too few independent groups for validation. Fitted medians and any standardization still come only from each training fold. Known group identifiers and outcome proxies need separate review.
