@@ -109,3 +109,19 @@ On 20 separate complete-record studies, grouped bootstrap wins gave 24/60 versus
 The first full test run had one Streamlit timeout while model workers were active. That test passed separately without changing its timeout. After the imputation fix, all 202 tests passed together in 395.57 seconds. Ruff and the Git whitespace check passed. A separate standard-library check confirmed the raw file and decision hashes, linked training and assessment records by split hash, and recomputed exact winners, hit totals and mean losses from the recorded scores.
 
 The three local study folders and offline reproduction commands are listed in `/workspace/scratch/selector-study/README.md`. Verified the wrapper syntax and inputs for all three panels in separate Git archives. The training stages ran directly during the experiments. The combined wrapper was not run a second time end to end. The older 160-task historical classifier refits remain a separate job. After another memory interruption they resumed sequentially from 626 completed models. No results from that job entered these new comparisons.
+
+## Matched original selector comparison and 55% target
+
+Started from `fe07556`. Extracted local snapshot `621f96d` from origin/main without checking out or changing either main branch. Reconstructed all training descriptors from the raw tables and verified the same 132 outer partition hashes. Ran the original rank_algorithms with its own benchmark history. Both selectors were graded on the identical five scores per case. This isolates the ranking step. The original dashboard's own choice of outer rows would have made a different comparison.
+
+| Study panel | Original Fisher ranker | Current conservative validation |
+|---|---:|---:|
+| 24 studies, guarded folds | 29/72 (40.28%) | 33/72 (45.83%) |
+| 20 studies, complete records | 12/60 (20.00%) | 29/60 (48.33%) |
+| Descriptive average across 44 studies | 41/132 (31.06%) | 62/132 (46.97%) |
+
+The gain across the 44 studies was 15.91 percentage points, with a paired 95% study interval of +3.79 to +28.03 points from 10,000 draws at seed 81. This is a convenience sample with related domains. Generalization to arbitrary new studies remains uncertain.
+
+Averaging the three initial repeats gave 64/132. A regularized logistic model predicted if a candidate would win using only classifier identity, validation margins, ranks and variability scaled by training size. Its cross-study predictions scored 63/132 with one entire study withheld at a time. Training on one panel and testing on the other also gave 63/132. No held-out study's own results were used for fitting that study. These are exploratory comparisons on previously examined sources.
+
+[Additional study design](results/matched/PROTOCOL.md). Fixed the 20 additional tables and the five-repeat estimator before training. Compare both the three-repeat mean and two extra five-fold repeats against the original ranker and the default. The new selector gives all five repeats equal weight. It uses 95 training-only fits compared with 45 in the default. The retrospective comparison uses two new five-fold runs on the same 44 earlier studies. No holdout results determine the choice for any given split.
