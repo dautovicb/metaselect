@@ -1,7 +1,7 @@
 """Rank, train and compare the five candidates on one uploaded table."""
 import json
-from pathlib import Path
 import pickle
+from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import numpy as np
@@ -9,14 +9,15 @@ import pandas as pd
 from sklearn.metrics import accuracy_score, precision_recall_fscore_support
 from xgboost import XGBRanker, XGBRegressor
 
+from . import validation
 from .benchmark import ALGORITHMS
 from .benchmark.execution import run_worker
 from .benchmark.memory import check_matrix
-from .datasets.splits import split_dataset
+from .datasets.splits import SPLIT_SEED, split_dataset
 from .meta_dataset import SPLIT
 from .meta_evaluation import preprocess
-from .meta_evaluation.ranking import RANKER_PARAMETERS
 from .meta_evaluation.metrics import candidate_order
+from .meta_evaluation.ranking import RANKER_PARAMETERS
 from .meta_evaluation.regression import PARAMETERS
 from .meta_evaluation.training_time import predict_seconds
 from .meta_features import FEATURE_COLUMNS, extract_meta_features
@@ -28,17 +29,27 @@ UPLOAD_COLUMNS = QUALITY_COLUMNS + FISHER_COLUMNS
 MAX_CLASSES = 50
 
 
-def prepare(data, target, categorical, ignored=()):
-    """Split the upload like the benchmark and describe its training rows."""
+def prepare(data, target, categorical, ignored=(), *, ids=None):
+    """Hold out linked rows together and describe the remaining training partition."""
     # a row without an answer cannot be used for training or scoring.
     data = data.dropna(subset=[target]).reset_index(drop=True)
     y = data[target].astype(str)
-    X = data.drop(columns=[target, *ignored])
+    excluded = [target, *ignored] if ids is None else [target, *ignored, ids.name]
+    X = data.drop(columns=excluded)
     if y.nunique() > MAX_CLASSES:
         raise ValueError(f"{target} has {y.nunique()} classes. Pick a target with at most {MAX_CLASSES}.")
-    train, test, _, _ = split_dataset(X, y)
+    if X.empty or y.nunique() < 2:
+        raise ValueError("Need at least one input feature and two target classes.")
+    links = validation.groups(X, categorical, ids)
+    if len(np.unique(links)) == len(X):
+        train, test, _, _ = split_dataset(X, y)
+    else:
+        train, test = next(validation.group_folds(y, links, 5, SPLIT_SEED))
+        if y.iloc[train].nunique() != y.nunique():
+            raise ValueError("Training groups must contain every class.")
     check_matrix(X, train, categorical)
     X_train, y_train = X.iloc[train], y.iloc[train]
+    validation.check_target(X_train, y_train)
     features = extract_meta_features(X_train, y_train, categorical_columns=categorical)
     supervised = extract_supervised_features(X_train, y_train, categorical_columns=categorical)
     features.update(supervised)
@@ -52,11 +63,8 @@ def _predict_candidates(model, rows, new, columns, **fit_options):
     return model.predict(np.column_stack((test, np.eye(len(ALGORITHMS))))).astype(float)
 
 
-def rank_algorithms(features, table):
-    """Rank complete queries with Fisher features and estimate card scores using MI."""
+def _fast_estimates(table, new):
     rows = table.loc[table.status.eq("ok") & table.macro_f1.between(0, 1)].copy()
-    new = pd.DataFrame([features] * len(ALGORITHMS))
-    new["algorithm"] = ALGORITHMS
 
     # Each ranker query must contain all five classifiers in a contiguous block.
     rows["algorithm"] = pd.Categorical(rows.algorithm, categories=ALGORITHMS, ordered=True)
@@ -67,6 +75,17 @@ def rank_algorithms(features, table):
     order = candidate_order(relevance)
     # Successful fits from incomplete tasks still inform the trade-off and card estimates.
     scores = _predict_candidates(XGBRegressor(**PARAMETERS), rows, new, QUALITY_COLUMNS)
+    return order, scores
+
+
+def rank_algorithms(features, table, *, scores=None):
+    """Use validation results when provided. Only fit the fast ranker for Estimate only."""
+    new = pd.DataFrame([features] * len(ALGORITHMS))
+    new["algorithm"] = ALGORITHMS
+    if scores is None:
+        order, scores = _fast_estimates(table, new)
+    else:
+        order = candidate_order(scores)
     seconds = predict_seconds(table, new)
     return pd.DataFrame({"rank": range(1, len(order) + 1), "algorithm": np.array(ALGORITHMS)[order],
                          "predicted_macro_f1": scores[order].clip(0, 1),
@@ -98,7 +117,7 @@ def train_models(X, y, train, test, categorical, timeout):
         (folder / "data.pkl").write_bytes(pickle.dumps((X, y, train, test)))
         row = {"categorical_columns": json.dumps(categorical)}
         for name in ALGORITHMS:
-            yield name, run_worker(folder, dict(row=row, algorithm=name, config={}), timeout)
+            yield name, run_worker(folder, {"row": row, "algorithm": name, "config": {}}, timeout)
 
 
 def compare(outcomes, ranking):

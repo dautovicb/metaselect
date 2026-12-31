@@ -1,0 +1,120 @@
+"""Training-only recommendations for labeled uploads."""
+import numpy as np
+import pandas as pd
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
+from sklearn.metrics import f1_score
+from sklearn.model_selection import GroupKFold, StratifiedGroupKFold, StratifiedKFold
+from threadpoolctl import threadpool_limits
+
+from .benchmark import ALGORITHMS
+from .columns import finite_numbers, split_columns
+from .pipelines import build_pipeline
+from .pipelines.preprocessing import category_tokens
+
+SEEDS = (17, 43, 89)
+
+
+def check_target(X, y):
+    """Block individual or joint codes that reproduce every training class exactly."""
+    labels, classes = pd.factorize(y)
+    first = np.flatnonzero(~y.duplicated())
+    codes = {}
+    for name, column in X.items():
+        values, levels = pd.factorize(column, use_na_sentinel=False)
+        if 1 < len(levels) <= len(classes) and np.array_equal(values[first][labels], values):
+            codes[name] = values[first]
+    if codes and len(pd.DataFrame(codes).drop_duplicates()) == len(classes):
+        raise ValueError(f"Remove features that encode the target: {', '.join(map(str, codes))}")
+
+
+def groups(X, categorical, ids=None):
+    """Keep copies together, including links between different IDs via identical rows."""
+    numeric, cat = split_columns(X, categorical)
+    # Use stateless transforms only. Trees see numbers at float32 precision.
+    keys = finite_numbers(X.iloc[:, numeric]).astype("float32")
+    tokens = category_tokens(X.iloc[:, cat])
+    rows = pd.concat([keys, tokens], axis=1)
+    profiles = rows.groupby(list(rows), sort=False, dropna=False, observed=True).ngroup().to_numpy()
+    if ids is None:
+        return profiles
+    ids = ids.astype("string").str.strip().str.normalize("NFC")
+    if not ids.index.equals(X.index) or ids.isna().any() or ids.eq("").any():
+        raise ValueError("Every labeled row needs a group ID.")
+    # Bipartite graph of profiles and IDs. Connected chains share a fold.
+    entities = pd.factorize(ids)[0] + len(X)
+    graph = coo_matrix((np.ones(len(X)), (profiles, entities)), shape=(2 * len(X),) * 2)
+    return connected_components(graph, directed=False)[1][profiles]
+
+
+def group_folds(y, links, folds, seed):
+    n = len(np.unique(links))
+    if n < folds:
+        raise ValueError(f"Need at least {folds} independent groups for this split.")
+    # Greedy stratification is slow on large, nearly unique uploads.
+    strategy = GroupKFold if n > 10_000 else StratifiedGroupKFold
+    return strategy(folds, shuffle=True, random_state=seed).split(y, y, links)
+
+
+def sample(labels, limit, seed):
+    """Reserve up to three rows per class, then allocate proportionally."""
+    if len(labels) <= limit:
+        return np.arange(len(labels))
+    counts = np.bincount(labels)
+    base = np.minimum(counts, 3)
+    if base.sum() > limit:
+        raise ValueError("Too many classes for the validation budget.")
+    available = counts - base
+    extra, remainder = np.divmod(available * (limit - base.sum()), available.sum())
+    sizes = base + extra
+    sizes[np.argsort(-remainder, kind="stable")[:limit - sizes.sum()]] += 1
+    rng = np.random.default_rng(seed)
+    classes = np.split(np.argsort(labels, kind="stable"), counts.cumsum()[:-1])
+    return np.sort(np.concatenate([rng.choice(g, n, replace=False)
+                                   for g, n in zip(classes, sizes, strict=True)]))
+
+
+def conservative(scores):
+    """Discard the repeat furthest from the median profile, then take the lower scores."""
+    center = np.median(scores, axis=0)
+    distance = np.abs(scores - center).mean(axis=1)
+    keep = np.argsort(distance, kind="stable")[:2]
+    return scores[keep].min(axis=0)
+
+
+def repeat(X, labels, categorical, links, seed):
+    cap = min(5000, max(300, 1_200_000 // X.shape[1]))
+    pos = sample(labels, cap, seed)
+    X, y, links = X.iloc[pos], labels[pos], links[pos]
+    if len(np.unique(links)) == len(pos):
+        splits = StratifiedKFold(3, shuffle=True, random_state=seed).split(X, y)
+    else:
+        splits = group_folds(y, links, 3, seed)
+    numeric, cat = split_columns(X, categorical)
+    guesses = np.empty((len(ALGORITHMS), len(y)), dtype=int)
+    for fit, held in splits:
+        train = X.iloc[fit]
+        classes = len(np.unique(y[fit]))
+        if len(fit) < 5 or not len(held) or classes < 2:
+            raise ValueError("Too few independent training rows or classes. Try Estimate only.")
+        width = len(numeric) + category_tokens(train.iloc[:, cat]).nunique().sum()
+        if len(X) * width > 12_000_000:
+            raise MemoryError("Validation matrix too large. Remove high-cardinality fields.")
+        rounds = 25 if width * classes > 1500 or classes > 30 else 100
+        for i, name in enumerate(ALGORITHMS):
+            config = {"n_estimators": rounds} if name in ("random_forest", "xgboost") else None
+            model = build_pipeline(name, config, categorical)
+            model.fit(train, y[fit])
+            guesses[i, held] = model.predict(X.iloc[held])
+    return [f1_score(y, pred, average="macro", zero_division=0) for pred in guesses]
+
+
+def scores(X, y, categorical, ids=None):
+    """Only pass the outer training partition. All candidates share each validation fold."""
+    if not X.index.equals(y.index) or y.isna().any():
+        raise ValueError("Expected aligned training rows with known labels.")
+    labels = np.unique(y, return_inverse=True)[1]
+    links = groups(X, categorical, ids)
+    with threadpool_limits(limits=1):
+        trials = np.array([repeat(X, labels, categorical, links, seed) for seed in SEEDS])
+    return conservative(trials)

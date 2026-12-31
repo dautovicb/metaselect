@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
-from src import automl, research
+from src import automl, research, validation
 from src.benchmark import ALGORITHMS, ROOT
 from src.meta_dataset import SPLIT
 from src.meta_evaluation.training_time import time_savings
@@ -145,6 +145,11 @@ def performance_charts(rows, score, seconds, *, aggregate=False):
 
 def show_ranking(run, table, reference):
     st.subheader("MetaSelect’s recommended ranking")
+    if run["validated"]:
+        st.caption("Ranked by three repeats of training-only cross-validation. "
+                   "Fit-time comparisons exclude the 45 validation fits.")
+    else:
+        st.caption("Fast estimate from benchmark history. No candidate validation fits.")
     rows = run["ranking"]
     badges = []
     for row in rows.itertuples():
@@ -246,21 +251,25 @@ def upload_page():
     # keys include the file so a new upload does not keep the old column choices.
     target = st.selectbox("Target to predict", names, key=f"target-{key}",
                           index=names.index(default_target) if default_target else len(names) - 1)
-    inputs = [name for name in names if name != target]
-    text = [n for n in inputs if not pd.api.types.is_numeric_dtype(data[n])]
-    # a name or ticket column gives almost every row its own category.
-    unique = [n for n in text if data[n].nunique() > 0.5 * len(data)]
+    reference = st.selectbox("Compare training time against", [None, *ALGORITHMS],
+                             format_func=lambda name: name or "All five models in sequence")
     with st.expander("Advanced settings"):
+        inputs = [name for name in names if name != target]
+        group = st.selectbox("Keep rows together by ID", [None, *inputs],
+                             key=f"group-{key}-{target}", help="Exclude the ID and hold out whole groups.")
+        inputs = [n for n in inputs if n != group]
+        text = [n for n in inputs if not pd.api.types.is_numeric_dtype(data[n])]
+        unique = [n for n in text if data[n].nunique() > 0.5 * len(data)]
         ignored = st.multiselect("Ignore columns (IDs, names)", inputs, unique,
-                                 key=f"ignored-{key}-{target}")
+                                 key=f"ignored-{key}-{target}-{group}")
         kept = [name for name in inputs if name not in ignored]
         codes = st.multiselect("Treat as categorical (optional)", [n for n in kept if n not in text],
-                               key=f"codes-{key}-{target}",
+                               key=f"codes-{key}-{target}-{group}",
                                help="Choose numeric columns that represent labels, such as country codes.")
 
     categorical = [n for n in kept if n in text or n in codes]
     # changing any choice makes the old results wrong, so hide them.
-    choice = (key, target, ignored, categorical)
+    choice = (key, target, group, ignored, categorical)
     table = recommendation_history()
     timeout = TIMEOUT
     if not file and example == "MiniBooNE":
@@ -269,20 +278,26 @@ def upload_page():
         timeout = 600
         st.caption("MiniBooNE is excluded from the recommendation history. Fitting all five models "
                    "can take several minutes.")
-    reference = st.selectbox("Compare training time against", [None, *ALGORITHMS],
-                             format_func=lambda name: name or "All five models in sequence")
     with st.container(horizontal=True):
         compare = st.button("Rank and compare", type="primary")
         estimate = st.button("Estimate only")
     if compare or estimate:
         try:
-            X, y, train, test, features = automl.prepare(data, target, categorical, ignored)
+            ids = None if group is None else data.loc[data[target].notna(), group].reset_index(drop=True)
+            X, y, train, test, features = automl.prepare(data, target, categorical, ignored, ids=ids)
+            if compare:
+                with st.spinner("Validating five classifiers on training rows…"):
+                    scores = validation.scores(X.iloc[train], y.iloc[train], categorical,
+                                               None if ids is None else ids.iloc[train])
+                ranking = automl.rank_algorithms(features, table, scores=scores)
+            else:
+                ranking = automl.rank_algorithms(features, table)
         except (ValueError, MemoryError) as error:
             st.error(str(error))
             return
-        ranking = automl.rank_algorithms(features, table)
         outcomes = {}
-        run = dict(choice=choice, X=X, features=features, ranking=ranking, outcomes=outcomes)
+        run = {"choice": choice, "X": X, "features": features, "ranking": ranking,
+               "outcomes": outcomes, "validated": compare}
         show_ranking(run, table, reference)
         if compare:
             with st.status("Training five models", expanded=True) as status:
@@ -324,13 +339,13 @@ def recommender_page():
     st.title("Recommenders")
     summary = experiments("summary")
     current = summary.loc[summary.method.eq(research.CURRENT)].iloc[0]
-    st.write(f"Upload ranks classifiers with **{research.CURRENT}** and estimates macro-F1 "
+    st.write(f"Estimate only ranks classifiers with **{research.CURRENT}** and estimates macro-F1 "
              f"on recommendation cards with **{research.SCORER}**. The metrics below describe the ranker.")
     highlights(("Mean regret", f"{current.regret:.5f}"), ("Top-1", f"{current.top1:.1%}"),
                ("Top-3", f"{current.top3:.1%}"), ("NDCG", f"{current.ndcg:.4f}"))
     st.subheader("How the recommenders compare")
     st.caption("Five held-out folds · 160 complete tasks · 137 equally weighted dataset families. "
-               "Teal marks the Upload ranker. RF means random forest.")
+               "Teal marks the fast ranker. RF means random forest.")
     metric = st.selectbox("Metric", list(METRICS), format_func=METRICS.get)
     descriptions = {
         "regret": "Average macro-F1 lost by picking the recommended classifier instead of the best measured one.",
@@ -598,14 +613,14 @@ def algorithm_page():
         st.caption("Mean macro-F1 and median fit time across complete tasks. Each task counts equally.")
         performance_charts(summary, "macro_f1", "fit_seconds", aggregate=True)
         st.subheader("Winners and recommendations")
-        st.caption(f"Wins include ties. Upload picks show the first choice of {research.CURRENT} "
+        st.caption(f"Wins include ties. Fast picks show the first choice of {research.CURRENT} "
                    "when the dataset family was held out.")
         summary["Classifier"] = summary.algorithm.map(MODEL_NAMES)
         left, right = st.columns(2)
         with left:
             bars(summary, "wins", "Classifier", "Tasks won")
         with right:
-            bars(summary, "picks", "Classifier", "Upload picks")
+            bars(summary, "picks", "Classifier", "Fast picks")
         with st.expander("Explore individual fits and score distributions"):
             name = st.selectbox("Highlight", list(ALGORITHMS), index=4, format_func=MODEL_NAMES.get)
             chart_data = complete.assign(algorithm=complete.algorithm.map(MODEL_NAMES))

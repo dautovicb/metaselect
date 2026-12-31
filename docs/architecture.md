@@ -9,35 +9,19 @@
 
 ## Following an upload
 
-In [app.py](../app.py), select a target and check **Advanced settings** for identifiers, names and numeric category codes. The app initially suggests ignoring high-cardinality text fields. Remove predictors that reveal the answer, even when they look like ordinary numeric columns.
+Choose the target and check **Advanced settings** for numeric category codes, ignored fields and a grouping ID. Remove any predictor that only becomes available after the outcome. [Preparation](../src/automl.py) drops rows with missing labels and checks for fields that individually or jointly encode the training target. No automatic check can identify every indirect proxy.
 
-The essential calls in [automl.py](../src/automl.py) can be summarized as follows. Here `table` is the recommendation history with supervised descriptors attached.
+Identical predictor profiles and matching IDs stay together, including chains of matches. Numbers are compared at tree precision and categories use the pipeline's tokens. The split reserves roughly one fifth for assessment. Group sizes can change that fraction. Grouped uploads need at least five independent groups and complete IDs. Neither mode implements a time split.
 
-```python
-X, y, train, test, features = prepare(data, target, categorical, ignored)
-ranking = rank_algorithms(features, table)
-best, fastest, tradeoff = recommendations(ranking, tolerance_pp=2.0)
-```
+### Rank and compare
 
-`prepare` drops rows with missing targets, separates predictors and labels, checks the 50-class limit, splits the rows and checks the dense matrix memory requirement. Only training rows reach [descriptor extraction](../src/meta_features.py) and [supervised feature extraction](../src/supervised_features.py).
+[Validation](../src/validation.py) fits the five candidates on the same three folds, repeated with seeds 17, 43 and 89. Each pipeline learns preprocessing inside its own fold. Each repeat pools predictions on the excluded folds to calculate one macro-F1 per classifier. The rule drops the repeat furthest from the five per-classifier medians by mean absolute difference. Each card uses the lower of the two remaining scores. Higher scores rank first, with classifier order resolving ties.
 
-`rank_algorithms` creates five copies of the new description. Each receives a different one-hot candidate identifier. The models fit on the benchmark history at recommendation time. The five identity columns ensure that the same dataset can receive five different predictions.
+Each repeat uses up to 5,000 training rows, fewer on wide tables, with proportional class sampling. Wide or many-class folds use 25 trees for forests and boosting. The app then fits all five full candidates on the same outer training partition and measures them on the untouched test partition. The 60-second limit per final fit excludes validation. The displayed fit-time savings also exclude all 45 validation fits.
 
-| Output | Input before identity columns | Training target and eligible rows |
-|---|---|---|
-| Order | 14 descriptors + 2 Fisher summaries | Pairwise relevance from measured macro-F1, five contiguous rows per complete task |
-| Card score | 14 descriptors + 4 mutual information summaries | Macro-F1 for every successful candidate, including partial tasks |
-| Fit time | 14 descriptors | Natural log of positive fit seconds, converted back by exponentiation |
+### Estimate only
 
-The ranker sorts by relevance. The app reorders the other two predictions to match and clips estimated macro-F1 to [0, 1]. A card showing 80% represents estimated macro-F1 of 0.80. It gives neither accuracy nor a probability of winning.
-
-## Reading a recommendation
-
-- **Top recommendation** is first in the ranker’s order.
-- **Fastest fit** minimizes estimated fit time across all five candidates.
-- **Best trade-off** minimizes estimated fit time among candidates at most two percentage points below the first choice’s estimated score. If that estimate is 90%, every estimate of at least 88% qualifies, including one above 90%. One card can carry several labels.
-
-**Estimate only** stops after recommendation. **Rank and compare** passes the same train and test indices to each model through `train_models`. The app compares predictions on the held-out rows and reports actual fit times. Ordinary uploads allow 60 seconds per candidate. If a fit fails, the five-model time comparison is unavailable. Successful candidates can still be compared individually.
+The fast path fits three models on benchmark history. XGBRanker with Fisher scores supplies the order. XGBRegressor with mutual information supplies card scores, so a lower-ranked candidate can have a higher estimate. Both paths use the same training-time regressor. Each card shows macro-F1 and expected fit time. **Best trade-off** picks the fastest candidate within two percentage points of the first choice's score or higher.
 
 ## Try the examples
 
@@ -47,4 +31,4 @@ Changing the time reference reuses the measured results. A 3-second fit against 
 
 ## Research views
 
-**Recommenders** compares saved methods, tuning diagnostics and learning curves. Teal identifies the upload ranker. **Datasets** shows individual held-out predictions. **Algorithms** counts measured wins, fit times and first choices on complete tasks. Each tied winner receives credit. Its failure list also includes incomplete tasks.
+**Recommenders** compares saved methods, tuning diagnostics and learning curves. Teal identifies the fast ranker. **Datasets** shows individual held-out predictions. **Algorithms** counts measured wins, fit times and first choices on complete tasks. Each tied winner receives credit. Its failure list also includes incomplete tasks.

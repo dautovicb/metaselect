@@ -21,7 +21,9 @@ python -m pip install -r requirements.txt
 python -m streamlit run app.py
 ```
 
-Choose **Titanic → Rank and compare** for a short demonstration. **Estimate only** skips fitting the five candidates. Both bundled examples run offline after installation. The [dashboard guide](docs/architecture.md) explains how to interpret the cards and run the larger MiniBooNE timing example.
+Choose **Titanic → Rank and compare** to rank five classifiers by repeated cross-validation on the training rows, then measure their performance on the held-out rows. **Estimate only** uses benchmark history and skips the candidate fits. Both examples work offline.
+
+For repeated patients, sites or devices, choose their ID in **Advanced settings**. The app keeps linked records together and excludes the ID from predictors. See the [dashboard guide](docs/architecture.md) for limits and timing.
 
 ## Research questions and findings
 
@@ -53,12 +55,14 @@ flowchart LR
     D --> E[Grouped evaluation]
     D --> F[Fit three meta-models]
     G[Uploaded training rows] --> H[New descriptors]
-    H --> I[Rank, score and time estimates]
+    H --> I[Fast rank, score and time estimates]
     F --> I
     I --> J[Streamlit dashboard]
+    G --> K[Training-only cross-validation]
+    K --> J
 ```
 
-The dashboard uses **XGBRanker with Fisher scores** for ordering, **XGBRegressor with mutual information** for macro-F1 estimates and a separate **XGBRegressor** for fit time. A lower-ranked candidate can have a higher estimated score. The [implementation guide](docs/architecture.md) follows one upload through all three models.
+**Rank and compare** uses three shared three-fold validation runs. On the 160 historical tasks, replaying the training scores reached **68.00%** family-weighted exact top-1, compared with **50.12%** for the fast ranker. The historical data include overlapping records. On 30 separate UCI studies, the corresponding results were **46.67%** and **38.89%**. See the [local evaluation journal](JOURNAL.md) for the test design and limitations.
 
 ## Experiments
 
