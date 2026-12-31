@@ -13,6 +13,7 @@ from .pipelines import build_pipeline
 from .pipelines.preprocessing import category_tokens, preprocessing
 
 SEEDS = (17, 43, 89)
+EXPANDED_SEEDS = (211, 307)
 
 
 def check_target(X, y):
@@ -156,14 +157,16 @@ def repeat(X, labels, categorical, links, seed, *, expanded=False, algorithms=AL
     return [f1_score(y, pred, average="macro", zero_division=0) for pred in guesses]
 
 
-def repeat_scores(X, y, categorical, ids=None):
+def repeat_scores(X, y, categorical, ids=None, *, expanded=False):
     """Only pass the outer training partition. All candidates share each validation fold."""
     if not X.index.equals(y.index) or y.isna().any():
         raise ValueError("Expected aligned training rows with known labels.")
     labels = np.unique(y, return_inverse=True)[1]
     links = groups(X, categorical, ids)
     with threadpool_limits(limits=1):
-        return np.array([repeat(X, labels, categorical, links, seed) for seed in SEEDS])
+        seeds = EXPANDED_SEEDS if expanded else SEEDS
+        return np.array([repeat(X, labels, categorical, links, seed, expanded=expanded)
+                         for seed in seeds])
 
 
 def scores(X, y, categorical, ids=None):

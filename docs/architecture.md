@@ -37,6 +37,10 @@ Changing the time reference reuses the measured results. A 3-second fit against 
 
 **Recommenders** compares saved methods, tuning diagnostics and learning curves. Teal identifies the fast ranker. **Datasets** shows individual held-out predictions. **Algorithms** counts measured wins, fit times and first choices on complete tasks. Each tied winner receives credit. Its failure list also includes incomplete tasks.
 
+### Experimental five-repeat mean
+
+In **Advanced settings**, choose **Five-repeat mean** to average all three initial scores with two further scores from five-fold validation at seeds 211 and 307. Each repeat gets equal weight. The two extra repeats use up to twice the sample budget, capped at 10,000 training rows. The method requires 95 validation fits. The displayed win count refers to the initial three repeats. No historical preferences enter this ranking. See the [matched evaluation](../results/matched/README.md) for accuracy and uncertainty.
+
 ### Experimental recheck
 
 Under **Advanced settings**, enable **Recheck close rankings** to spend more time on uncertain decisions. A unanimous training winner more than 0.005 macro-F1 above the runner-up keeps its original ranking. Otherwise the top two, all individual repeat winners and any candidate within 0.005 of the leader receive one more five-fold check with seed 211. It uses up to twice the original sample budget, at most 10,000 rows. The original matrix size guard still applies. If a safe five-fold split is infeasible, the app keeps the original result. Each finalist adds five classifier fits.

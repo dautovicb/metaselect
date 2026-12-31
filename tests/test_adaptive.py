@@ -108,9 +108,10 @@ def test_dashboard_recheck_uses_training_rows_and_reports_extra_fits(monkeypatch
     monkeypatch.setattr(adaptive, "historical_preference", lambda *_: [0, 1, 0, 0, 0])
     monkeypatch.setattr(automl, "train_models", lambda X, y, train, *args: calls.append(train) or [])
     app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=40).run()
-    assert not app.checkbox[0].value
+    method = next(r for r in app.radio if r.label == "Validation method")
+    assert method.value == "Conservative"
+    method.set_value("Recheck close rankings (experimental)").run()
     app.checkbox[0].check().run()
-    app.checkbox[1].check().run()
     app.button[0].click().run()
     assert not app.exception and not app.error
     run = app.session_state["run"]
@@ -119,3 +120,27 @@ def test_dashboard_recheck_uses_training_rows_and_reports_extra_fits(monkeypatch
     assert run["ranking"].iloc[0].algorithm == "knn"
     assert run["extra_fits"] == 10 and "Historical" in run["review"]
     assert any("55 validation fits" in text.value for text in app.caption)
+
+
+def test_dashboard_five_repeat_mean_keeps_outer_test_rows_out(monkeypatch):
+    calls, training = [], []
+
+    def repeat(X, labels, categorical, links, seed, *, expanded):
+        calls.append((seed, expanded, X.index.tolist()))
+        return [.60, .95, .5, .5, .5] if expanded else [.8, .75, .5, .5, .5]
+
+    monkeypatch.setattr(validation, "repeat", repeat)
+    monkeypatch.setattr(automl, "train_models", lambda X, y, train, *args: training.extend(train) or [])
+    app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=40).run()
+    method = next(r for r in app.radio if r.label == "Validation method")
+    method.set_value("Five-repeat mean (experimental)").run()
+    app.button[0].click().run()
+    assert not app.exception and not app.error
+    run = app.session_state["run"]
+    assert 0 < len(training) < len(run["X"])
+    assert calls == [(s, s in (211, 307), training) for s in (17, 43, 89, 211, 307)]
+    assert run["ranking"].iloc[0].algorithm == "knn"
+    assert run["wins"] == 0 and run["extra_fits"] == 50
+    assert any("95 validation fits" in text.value for text in app.caption)
+    next(r for r in app.radio if r.label == "Validation method").set_value("Conservative").run()
+    assert not any("95 validation fits" in text.value for text in app.caption)

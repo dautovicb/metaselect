@@ -14,6 +14,8 @@ EXAMPLES = {
     "MiniBooNE": ("miniboone.csv.gz", "signal"),
 }
 TIMEOUT = 60
+RECHECK = "Recheck close rankings (experimental)"
+MEAN_FIVE = "Five-repeat mean (experimental)"
 BLUE, GRAY = "#338ced", "#9c9c9c"
 MODEL_NAMES = {"xgboost": "XGBoost", "knn": "KNN", "logistic_regression": "Logistic regression",
                "random_forest": "Random forest", "decision_tree": "Decision tree"}
@@ -143,12 +145,17 @@ def performance_charts(rows, score, seconds, *, aggregate=False):
                                                        padding={"right": 60}), width="stretch")
 
 
-def validated_ranking(X, y, categorical, ids, features, table, recheck, use_history):
+def validated_ranking(X, y, categorical, ids, features, table, method, use_history):
     """All selection evidence comes from training rows and optional independent history."""
     trials = validation.repeat_scores(X, y, categorical, ids)
     evidence = validation.conservative(trials)
     note, extra_fits, order = "", 0, None
-    if recheck:
+    if method == MEAN_FIVE:
+        extra = validation.repeat_scores(X, y, categorical, ids, expanded=True)
+        evidence = np.vstack((trials, extra)).mean(axis=0)
+        extra_fits = 5 * len(ALGORITHMS) * len(extra)
+        note = "Averaged three three-fold repeats and two five-fold repeats with equal weight."
+    elif method == RECHECK:
         result = adaptive.review(X, y, categorical, ids, trials)
         evidence, note = result.scores, result.reason
         extra_fits = 5 * len(result.finalists)
@@ -300,10 +307,12 @@ def upload_page():
                                key=f"codes-{key}-{target}-{group}",
                                help="Choose numeric columns that represent labels, such as country codes.")
 
-        recheck = st.checkbox("Recheck close rankings (experimental)", key=f"recheck-{key}",
-                              help="Rank and compare can run five extra folds on up to 10,000 training rows.")
+        method = st.radio("Validation method", ["Conservative", RECHECK, MEAN_FIVE],
+                          key=f"validation-{key}",
+                          help="Rank and compare uses 45 fits by default. Rechecking adds up to 25 "
+                               "fits. The five-repeat mean adds 50 fits on up to 10,000 training rows.")
         use_history = False
-        if recheck:
+        if method == RECHECK:
             st.caption("Use historical ranks only for data independent of all the listed sources. "
                        "For a related dataset or an unknown source, leave this off.")
             with st.popover("View reference datasets"):
@@ -313,7 +322,7 @@ def upload_page():
 
     categorical = [n for n in kept if n in text or n in codes]
     # changing any choice makes the old results wrong, so hide them.
-    choice = (key, target, group, ignored, categorical, recheck, use_history)
+    choice = (key, target, group, ignored, categorical, method, use_history)
     table = recommendation_history()
     timeout = TIMEOUT
     if not file and example == "MiniBooNE":
@@ -334,7 +343,7 @@ def upload_page():
                 with st.spinner("Validating five classifiers on training rows…"):
                     ranking, wins, extra_fits, note = validated_ranking(
                         X.iloc[train], y.iloc[train], categorical, None if ids is None else ids.iloc[train],
-                        features, table, recheck, use_history,
+                        features, table, method, use_history,
                     )
             else:
                 ranking = automl.rank_algorithms(features, table)
