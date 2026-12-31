@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from src import adaptive, validation
+from src import validation
 from src.benchmark import ALGORITHMS
 
 ROOT = Path(__file__).resolve().parent
@@ -12,19 +12,29 @@ SEEDS = [41, 83, 137]
 METHODS = ["default", "mean3", "mean5", "near_ties", "paired"]
 
 
-def choices(rows):
-    columns = [f"cv_{seed}_{name}" for seed in (*validation.SEEDS, *validation.EXPANDED_SEEDS)
-               for name in ALGORITHMS]
-    trials = rows[columns].to_numpy().reshape(len(rows), 5, 5)
+def training_scores(rows, seeds):
+    columns = [f"cv_{seed}_{name}" for seed in seeds for name in ALGORITHMS]
+    trials = rows[columns].to_numpy().reshape(len(rows), len(seeds), len(ALGORITHMS))
     if not ((0 <= trials) & (trials <= 1)).all():
         raise ValueError("Missing or invalid validation scores")
+    return trials
+
+
+def choices(rows):
+    trials = training_scores(rows, (*validation.SEEDS, *validation.EXPANDED_SEEDS))
     records = []
     for scores in trials:
         initial = scores[:3]
         means = initial.mean(axis=0)
-        expand = len(adaptive.close_means(means)) > 1
-        picks = [validation.conservative(initial).argmax(), means.argmax(), scores.mean(axis=0).argmax(),
-                 adaptive.mean_order(initial)[0], adaptive.mean_order(scores if expand else initial)[0]]
+        close = np.flatnonzero(means.max() - means <= .01 + 1e-12)
+        expand = len(close) > 1
+        full = scores.mean(axis=0)
+        paired = means.argmax()
+        if expand:
+            differences = scores[:, full.argmax(), None] - scores
+            se = differences.std(axis=0, ddof=1) / np.sqrt(len(scores))
+            paired = np.flatnonzero(full.max() - full <= np.minimum(.01, se))[0]
+        picks = [validation.conservative(initial).argmax(), means.argmax(), full.argmax(), close[0], paired]
         records.append([*(ALGORITHMS[i] for i in picks), 95 if expand else 45])
     return pd.DataFrame(records, columns=[*METHODS, "paired_fits"], index=rows.index)
 
@@ -61,11 +71,35 @@ def summary(rows):
                                           "regret", "mean_fits", "stable_70"])
 
 
+def check_ranking(rows):
+    """Check the primary pick, then report exploratory two-candidate coverage separately."""
+    trials = training_scores(rows, validation.SEEDS)
+    actual = rows[list(ALGORITHMS)].to_numpy()
+    assert ((0 <= actual) & (actual <= 1)).all()
+    best = actual.max(axis=1)
+    for name, scores in [("default", [validation.conservative(t) for t in trials]),
+                         ("mean3", trials.mean(axis=1))]:
+        order = np.argsort(-np.asarray(scores), axis=1, kind="stable")
+        assert (np.array(ALGORITHMS)[order[:, 0]] == rows[name]).all()
+        top = np.take_along_axis(actual, order[:, :2], axis=1)
+        first = (top[:, 0] == best).sum()
+        either = (top.max(axis=1) == best).sum()
+        print(f"{name} first {first}/{len(rows)}, top two {either}/{len(rows)}")
+
+
 if __name__ == "__main__":
     matched = ROOT.parent / "matched"
+    sources = set(pd.read_csv(ROOT / "sources.csv").study)
     for path in (matched / "previous.csv", matched / "distinct.csv", ROOT / "fresh.csv"):
         rows = pd.read_csv(path)
         if path.name == "fresh.csv":
-            assert set(rows.study) == set(pd.read_csv(ROOT / "sources.csv").study)
+            assert set(rows.study) == sources
         print(path.stem)
         print(summary(rows).to_string(index=False, float_format="{:.5f}".format))
+        check_ranking(rows)
+    dashboard = pd.read_csv(ROOT / "dashboard.csv")
+    assert set(dashboard.study) == sources and dashboard.study.is_unique
+    assert dashboard.seed.eq(42).all()
+    assert dashboard.merge(rows, on=["study", "split"]).empty
+    print("Dashboard seed 42")
+    check_ranking(dashboard)

@@ -15,8 +15,7 @@ EXAMPLES = {
 }
 TIMEOUT = 60
 RECHECK = "Recheck close rankings (experimental)"
-NEAR_TIES = "Three-repeat mean with near ties (experimental)"
-PAIRED = "Paired recheck (experimental)"
+MEAN_THREE = "Three-repeat mean (experimental)"
 MEAN_FIVE = "Five-repeat mean (experimental)"
 BLUE, GRAY = "#338ced", "#9c9c9c"
 MODEL_NAMES = {"xgboost": "XGBoost", "knn": "KNN", "logistic_regression": "Logistic regression",
@@ -152,21 +151,14 @@ def validated_ranking(X, y, categorical, ids, features, table, method, use_histo
     trials = validation.repeat_scores(X, y, categorical, ids)
     evidence = validation.conservative(trials)
     note, extra_fits, order = "", 0, None
-    if method in (NEAR_TIES, PAIRED, MEAN_FIVE):
-        combined = trials
-        close = adaptive.close_means(trials.mean(axis=0))
-        if method == MEAN_FIVE or (method == PAIRED and len(close) > 1):
-            extra = validation.repeat_scores(X, y, categorical, ids, expanded=True)
-            combined = np.vstack((trials, extra))
-            extra_fits = 5 * len(ALGORITHMS) * len(extra)
-        evidence = combined.mean(axis=0)
-        note = f"Averaged {len(combined)} validation repeats with equal weight."
-        if method != MEAN_FIVE:
-            order = adaptive.mean_order(combined)
-            if extra_fits:
-                note += " Near ties must also be within one paired standard error."
-            if order[0] != evidence.argmax():
-                note += " Benchmark order resolved a near tie within one macro-F1 point."
+    if method == MEAN_THREE:
+        evidence = trials.mean(axis=0)
+        note = "Averaged all three validation repeats with equal weight."
+    elif method == MEAN_FIVE:
+        extra = validation.repeat_scores(X, y, categorical, ids, expanded=True)
+        evidence = np.vstack((trials, extra)).mean(axis=0)
+        extra_fits = 5 * len(ALGORITHMS) * len(extra)
+        note = "Averaged three three-fold repeats and two five-fold repeats with equal weight."
     elif method == RECHECK:
         result = adaptive.review(X, y, categorical, ids, trials)
         evidence, note = result.scores, result.reason
@@ -319,11 +311,10 @@ def upload_page():
                                key=f"codes-{key}-{target}-{group}",
                                help="Choose numeric columns that represent labels, such as country codes.")
 
-        method = st.radio("Validation method", ["Conservative", NEAR_TIES, PAIRED, RECHECK, MEAN_FIVE],
+        method = st.radio("Validation method", ["Conservative", MEAN_THREE, RECHECK, MEAN_FIVE],
                           key=f"validation-{key}",
-                          help="The default and three-repeat mean use 45 fits. Paired recheck adds 50 "
-                               "fits when the two best means are within one macro-F1 point. Rechecking "
-                               "close rankings adds up to 25 fits. The five-repeat mean always adds 50.")
+                          help="Conservative and three-repeat mean use 45 fits. Rechecking adds up to 25 "
+                               "fits. The five-repeat mean adds 50 fits on up to 10,000 training rows.")
         use_history = False
         if method == RECHECK:
             st.caption("Use historical ranks only for data independent of all the listed sources. "

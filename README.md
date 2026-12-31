@@ -68,6 +68,7 @@ flowchart LR
 
 | Question | Reports |
 |---|---|
+| How often does validation pick the exact winner? | [Matched comparisons](results/matched/README.md) · [Near ties and paired rechecks](results/stability/README.md) |
 | How did we validate the benchmark? | [Pilot and CC18](results/history/README.md) · [Collection decisions](docs/dataset-collection.md) |
 | Which methods and features work best? | [Baseline](results/baseline/README.md) · [Supervised features](results/supervised/README.md) · [Ablation](results/ablation/README.md) |
 | How much does the amount of training data matter? | [Learning curves](results/learning_curves/README.md) |

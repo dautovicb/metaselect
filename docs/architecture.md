@@ -37,6 +37,10 @@ Changing the time reference reuses the measured results. A 3-second fit against 
 
 **Recommenders** compares saved methods, tuning diagnostics and learning curves. Teal identifies the fast ranker. **Datasets** shows individual held-out predictions. **Algorithms** counts measured wins, fit times and first choices on complete tasks. Each tied winner receives credit. Its failure list also includes incomplete tasks.
 
+### Experimental three-repeat mean
+
+Under **Advanced settings**, select **Three-repeat mean** to average the three training macro-F1 scores for each classifier. All repeats count equally. This uses the same folds and 45 fits as the default. The [stability study](../results/stability/README.md) reports exact first choices and the cost of ranking errors on 36 further studies.
+
 ### Experimental five-repeat mean
 
 In **Advanced settings**, choose **Five-repeat mean** to average all three initial scores with two further scores from five-fold validation at seeds 211 and 307. Each repeat gets equal weight. The two extra repeats use up to twice the sample budget, capped at 10,000 training rows. The method requires 95 validation fits. The displayed win count refers to the initial three repeats. No historical preferences enter this ranking. See the [matched evaluation](../results/matched/README.md) for accuracy and uncertainty.

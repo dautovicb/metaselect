@@ -68,7 +68,7 @@ def refit(folder):
     trials = panel(False)
     decisions = trials.join(choices(trials))
     decisions.to_csv(folder / "decisions.csv", index=False)
-    result = decisions.merge(panel(True), how="outer", validate="one_to_one")
+    result = decisions.merge(panel(True), how="left", validate="one_to_one")
     print(summary(result).to_string(index=False))
     result.to_csv(folder / "fresh.csv", index=False)
 

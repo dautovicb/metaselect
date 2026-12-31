@@ -135,3 +135,24 @@ The five-repeat mean achieved **30/60 (50%)** versus 26/60 for the default, 28/6
 Only five additional studies had a common winner across all three splits, even allowing ties. The selected classifiers had a mean training advantage of 20.76 macro-F1 points. The evidence does not support stable 55% or an absence of overfitting. Kept the conservative default and made the five-repeat method opt-in under Advanced settings. The dashboard reports 95 validation fits. Its repeat win counter still describes the first three repeats.
 
 All 29 focused adaptive, validation and AutoML tests passed. Refit the California schools split at seed 41 through the updated validation code and reproduced all 25 component scores exactly. The offline replay verified validation choices, tied winners, losses and study intervals on the earlier, additional and distinct-partition tables. The full suite was not rerun for this change. All work remained local.
+
+## Exact first choices on 36 further studies
+
+The [stability study](results/stability/README.md) tested the three-repeat
+mean, the existing selectors and two near-tie rules. Exploratory refits on
+the earlier 44 studies gave slightly different scores on this Mac. The
+archived comparison uses the original records throughout. The new
+comparison uses a shared set of fresh fits for every selector.
+
+Fixed the [design](results/stability/PROTOCOL.md) and sources in `275b139`.
+Before evaluating any of the 540 final classifiers, saved the decisions
+from 10,260 training fits. The paired rule picked 56/108 winners, the
+default 58 and the three-repeat mean 59. None achieved stable 70%. Added
+the mean as an opt-in choice at the same cost as the default. Kept the
+two near-tie rules in the offline comparison.
+
+A separate follow-up used `automl.prepare` with dashboard seed 42. The
+mean picked 18/36 winners and the default 17/36. All 204 tests passed.
+The offline replay reproduced the recorded choices. A clean refit of
+CreditCard and MathPlacement matched every training and assessment score
+on their six splits.
