@@ -93,16 +93,18 @@ def conservative(scores):
     return scores[keep].min(axis=0)
 
 
-def repeat(X, labels, categorical, links, seed):
-    cap = min(5000, max(300, 1_200_000 // X.shape[1]))
+def repeat(X, labels, categorical, links, seed, *, expanded=False, algorithms=ALGORITHMS):
+    """Score selected candidates on identical held-out rows in each fold."""
+    folds = 5 if expanded else 3
+    cap = min(5000, max(300, 1_200_000 // X.shape[1])) * (2 if expanded else 1)
     pos = sample(labels, cap, seed)
     X, y, links = X.iloc[pos], labels[pos], links[pos]
     if len(np.unique(links)) == len(pos):
-        splits = StratifiedKFold(3, shuffle=True, random_state=seed).split(X, y)
+        splits = StratifiedKFold(folds, shuffle=True, random_state=seed).split(X, y)
     else:
-        splits = group_folds(y, links, 3, seed)
+        splits = group_folds(y, links, folds, seed)
     numeric, cat = split_columns(X, categorical)
-    guesses = np.empty((len(ALGORITHMS), len(y)), dtype=int)
+    guesses = np.empty((len(algorithms), len(y)), dtype=int)
     for fit, held in splits:
         train = X.iloc[fit]
         values, codes = np.unique(y[fit], return_inverse=True)
@@ -115,7 +117,7 @@ def repeat(X, labels, categorical, links, seed):
         rounds = 25 if width * classes > 1500 or classes > 30 else 100
         # Share only within this fold. Adjacent candidates use the same scaling.
         scale = None
-        for i, name in enumerate(ALGORITHMS):
+        for i, name in enumerate(algorithms):
             config = {"n_estimators": rounds} if name in ("random_forest", "xgboost") else None
             candidate = build_pipeline(name, config, categorical)
             if scale != candidate.scale:

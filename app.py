@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
-from src import automl, research, validation
+from src import adaptive, automl, research, validation
 from src.benchmark import ALGORITHMS, ROOT
 from src.meta_dataset import SPLIT
 from src.meta_evaluation.training_time import time_savings
@@ -143,11 +143,44 @@ def performance_charts(rows, score, seconds, *, aggregate=False):
                                                        padding={"right": 60}), width="stretch")
 
 
+def validated_ranking(X, y, categorical, ids, features, table, recheck, use_history):
+    """All selection evidence comes from training rows and optional independent history."""
+    trials = validation.repeat_scores(X, y, categorical, ids)
+    evidence = validation.conservative(trials)
+    note, extra_fits, order = "", 0, None
+    if recheck:
+        result = adaptive.review(X, y, categorical, ids, trials)
+        evidence, note = result.scores, result.reason
+        extra_fits = 5 * len(result.finalists)
+        preference = None
+        if result.finalists:
+            names = ", ".join(MODEL_NAMES[name] for name in result.finalists)
+            note += f" for {names}. These finalists rank ahead of the other candidates."
+        if use_history and len(result.eligible) > 1:
+            preference = adaptive.historical_preference(table, features)
+            if preference is None:
+                note += " No eligible historical tasks."
+            else:
+                note += " Historical ranks decided the order of the close leaders."
+        order = adaptive.preferred_order(result, preference)
+    ranking = automl.rank_algorithms(features, table, scores=evidence)
+    if order is not None:
+        names = [ALGORITHMS[i] for i in order]
+        ranking = ranking.set_index("algorithm").loc[names].reset_index()
+        ranking["rank"] = np.arange(1, len(names) + 1)
+    pick = ALGORITHMS.index(ranking.iloc[0].algorithm)
+    wins = int(np.sum(trials[:, pick] == trials.max(axis=1)))
+    return ranking, wins, extra_fits, note
+
+
 def show_ranking(run, table, reference):
     st.subheader("MetaSelect’s recommended ranking")
     if run["validated"]:
+        fits = 45 + run["extra_fits"]
         st.caption(f"The recommended classifier won or tied in {run['wins']} of {len(validation.SEEDS)} "
-                   "training-only validation repeats. Fit-time comparisons exclude the 45 validation fits.")
+                   f"initial validation repeats. Fit-time comparisons exclude the {fits} validation fits.")
+        if run["review"]:
+            st.caption(run["review"])
     else:
         st.caption("Fast estimate from benchmark history. No candidate validation fits.")
     rows = run["ranking"]
@@ -267,9 +300,20 @@ def upload_page():
                                key=f"codes-{key}-{target}-{group}",
                                help="Choose numeric columns that represent labels, such as country codes.")
 
+        recheck = st.checkbox("Recheck close rankings (experimental)", key=f"recheck-{key}",
+                              help="Rank and compare can run five extra folds on up to 10,000 training rows.")
+        use_history = False
+        if recheck:
+            st.caption("Use historical ranks only for data independent of all the listed sources. "
+                       "For a related dataset or an unknown source, leave this off.")
+            with st.popover("View reference datasets"):
+                st.dataframe(read(ROOT / "data" / "screened_history.csv"), hide_index=True)
+            use_history = st.checkbox("Use historical ranks for near ties (experimental)",
+                                      key=f"history-{key}-{target}")
+
     categorical = [n for n in kept if n in text or n in codes]
     # changing any choice makes the old results wrong, so hide them.
-    choice = (key, target, group, ignored, categorical)
+    choice = (key, target, group, ignored, categorical, recheck, use_history)
     table = recommendation_history()
     timeout = TIMEOUT
     if not file and example == "MiniBooNE":
@@ -285,14 +329,13 @@ def upload_page():
         try:
             ids = None if group is None else data.loc[data[target].notna(), group].reset_index(drop=True)
             X, y, train, test, features = automl.prepare(data, target, categorical, ignored, ids=ids)
-            wins = None
+            wins, extra_fits, note = None, 0, ""
             if compare:
                 with st.spinner("Validating five classifiers on training rows…"):
-                    trials = validation.repeat_scores(X.iloc[train], y.iloc[train], categorical,
-                                                      None if ids is None else ids.iloc[train])
-                ranking = automl.rank_algorithms(features, table, scores=validation.conservative(trials))
-                pick = ALGORITHMS.index(ranking.iloc[0].algorithm)
-                wins = int(np.sum(trials[:, pick] == trials.max(axis=1)))
+                    ranking, wins, extra_fits, note = validated_ranking(
+                        X.iloc[train], y.iloc[train], categorical, None if ids is None else ids.iloc[train],
+                        features, table, recheck, use_history,
+                    )
             else:
                 ranking = automl.rank_algorithms(features, table)
         except (ValueError, MemoryError) as error:
@@ -300,7 +343,8 @@ def upload_page():
             return
         outcomes = {}
         run = {"choice": choice, "X": X, "features": features, "ranking": ranking,
-               "outcomes": outcomes, "validated": compare, "wins": wins}
+               "outcomes": outcomes, "validated": compare, "wins": wins,
+               "extra_fits": extra_fits, "review": note}
         show_ranking(run, table, reference)
         if compare:
             with st.status("Training five models", expanded=True) as status:
