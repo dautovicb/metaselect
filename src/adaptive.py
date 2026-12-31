@@ -57,6 +57,20 @@ def historical_preference(table, features, *, exclude=()):
     return np.average(ranks, axis=0, weights=weights.loc[ranks.index])
 
 
+def extra_scores(X, y, categorical, ids, **options):
+    try:
+        return validation.repeat_scores(X, y, categorical, ids, expanded=True, **options), ""
+    except TimeoutError:
+        reason = "Extra validation timed out"
+    except MemoryError:
+        reason = "Extra validation exceeded the memory budget"
+    except ValueError as exc:
+        if not str(exc).startswith(("Need at least", "Too few independent", "n_splits=")):
+            raise
+        reason = "Too few independent rows for five folds"
+    return None, f"{reason}. Using the initial conservative ranking."
+
+
 def review(X, y, categorical, ids, trials, *, timeout=None):
     """Pass the original training rows and their three score vectors in benchmark order."""
     trials = np.asarray(trials, dtype=float)
@@ -76,17 +90,11 @@ def review(X, y, categorical, ids, trials, *, timeout=None):
     keep[order[:2]] = True
     indices = np.flatnonzero(keep)
     finalists = tuple(ALGORITHMS[i] for i in indices)
-    try:
-        extra = validation.repeat_scores(X, y, categorical, ids, expanded=True, timeout=timeout,
-                                         algorithms=finalists, seeds=(EXTRA_SEED,))[0]
-    except MemoryError:
-        return Review(base, order, (), (), (), "Extra validation exceeded the memory budget")
-    except ValueError as exc:
-        # Retain the original result only for known split feasibility failures.
-        if not str(exc).startswith(("Need at least", "Too few independent", "n_splits=")):
-            raise
-        return Review(base, order, (), (), (), "Too few independent rows for five folds")
-
+    extra, reason = extra_scores(X, y, categorical, ids, timeout=timeout,
+                                 algorithms=finalists, seeds=(EXTRA_SEED,))
+    if extra is None:
+        return Review(base, order, (), (), (), reason)
+    extra = extra[0]
     scores = base.copy()
     scores[indices] = (trials[:, indices].mean(axis=0) + np.asarray(extra)) / 2
     ranked = indices[candidate_order(scores[indices])]

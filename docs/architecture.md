@@ -15,7 +15,7 @@ Identical predictor profiles and matching IDs stay together, including chains of
 
 ### Rank and compare
 
-The dashboard shows a provisional pick from benchmark history while three validation workers run. Each worker uses one native thread. Switching methods on the same upload and column settings reuses the three initial score vectors in that session. Each batch of validation repeats has a 60-second worker timeout. If validation times out, a warning identifies the historical estimate used for comparison.
+The dashboard shows a provisional pick from benchmark history while three validation workers run. Each worker uses one native thread. Switching methods on the same upload and column settings reuses the three initial score vectors in that session. Each batch of validation repeats has a 60-second worker timeout. Uploads queue for the shared workers so a timeout cannot cancel another upload. An initial timeout uses the historical estimate. If an extra check times out, exceeds memory or lacks independent groups, the dashboard retains the initial conservative ranking and explains why.
 
 [Validation](../src/validation.py) fits the five candidates on the same three folds, repeated with seeds 17, 43 and 89. Each repeat pools predictions on the excluded folds to calculate one macro-F1 per classifier. The rule drops the repeat furthest from the five per-classifier medians by mean absolute difference. Each card uses the lower of the two remaining scores. Higher scores rank first, with classifier order resolving ties.
 

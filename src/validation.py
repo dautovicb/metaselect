@@ -1,5 +1,6 @@
 """Training-only recommendations for labeled uploads."""
 from multiprocessing import TimeoutError as WorkerTimeout
+from threading import Lock
 
 import numpy as np
 import pandas as pd
@@ -18,6 +19,8 @@ from .pipelines.preprocessing import category_tokens, preprocessing
 
 SEEDS = (17, 43, 89)
 EXPANDED_SEEDS = (211, 307)
+# joblib tears down the shared worker pool when one validation times out.
+_validation_lock = Lock()
 
 
 def check_target(X, y):
@@ -53,11 +56,9 @@ def _imputation_groups(X, categorical):
     """Link potential median matches without fitting an imputer on unsplit data."""
     numeric, _ = split_columns(X, categorical)
     incomplete = []
-    missing = np.zeros(len(X), dtype=bool)
     for start in range(0, len(numeric), 32):
         columns = numeric[start:start + 32]
         mask = ~np.isfinite(X.iloc[:, columns].to_numpy(dtype=float, na_value=np.nan))
-        missing |= mask.any(axis=1)
         incomplete.extend(X.columns[columns][mask.any(axis=0)])
     if not incomplete:
         return _profiles(X, categorical)
@@ -71,12 +72,20 @@ def _imputation_groups(X, categorical):
     keys = buckets[first]
     if len(np.unique(keys)) == len(first):
         return profiles
+    values = finite_numbers(X[incomplete].iloc[first]).to_numpy(dtype="float32")
+    # a match must be missing every field where this profile has a unique value.
+    missing = np.isnan(values).sum(axis=1)
+    max_missing = missing.max()
+    unique = np.zeros(len(first), dtype=int)
+    for col in values.T:
+        unique += ~np.isnan(col) & ~pd.Series(col).duplicated(keep=False).to_numpy()
+        if unique.min() > max_missing:
+            return profiles
     ordered = np.argsort(keys)
     ends = np.bincount(keys).cumsum()
     starts = np.r_[0, ends[:-1]]
-    values = finite_numbers(X[incomplete].iloc[first]).to_numpy(dtype="float32")
     links = DisjointSet(range(len(first)))
-    for i in np.flatnonzero(missing[first]):
+    for i in np.flatnonzero((missing > 0) & (unique <= max_missing)):
         key = keys[i]
         candidates = ordered[starts[key]:ends[key]]
         for col in np.flatnonzero(~np.isnan(values[i])):
@@ -212,7 +221,7 @@ def repeat_scores(X, y, categorical, ids=None, *, expanded=False, timeout=None,
     jobs = (delayed(_fold_scores)(*_sample_rows(X, labels, links, seed, expanded),
                                   categorical, seed, expanded, algorithms) for seed in seeds)
     try:
-        with parallel_config(backend="loky", inner_max_num_threads=1):
+        with _validation_lock, parallel_config(backend="loky", inner_max_num_threads=1):
             return np.array(Parallel(n_jobs=3, timeout=timeout, idle_worker_timeout=60)(jobs))
     except WorkerTimeout as exc:
         raise TimeoutError(f"Validation exceeded {timeout} seconds.") from exc

@@ -154,10 +154,11 @@ def validated_ranking(X, y, categorical, ids, features, table, method, use_histo
         evidence = trials.mean(axis=0)
         note = "Averaged all three validation repeats with equal weight."
     elif method == MEAN_FIVE:
-        extra = validation.repeat_scores(X, y, categorical, ids, expanded=True, timeout=TIMEOUT)
-        evidence = np.vstack((trials, extra)).mean(axis=0)
-        extra_fits = 5 * len(ALGORITHMS) * len(extra)
-        note = "Averaged three three-fold repeats and two five-fold repeats with equal weight."
+        extra, note = adaptive.extra_scores(X, y, categorical, ids, timeout=TIMEOUT)
+        if extra is not None:
+            evidence = np.vstack((trials, extra)).mean(axis=0)
+            extra_fits = 5 * len(ALGORITHMS) * len(extra)
+            note = "Averaged three three-fold repeats and two five-fold repeats with equal weight."
     elif method == RECHECK:
         result = adaptive.review(X, y, categorical, ids, trials, timeout=TIMEOUT)
         evidence, note = result.scores, result.reason

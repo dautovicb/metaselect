@@ -194,3 +194,20 @@ def test_dashboard_reuses_training_scores_and_invalidates_on_input_change(monkey
     assert not app.exception and not app.error and calls == [False, True]
     assert not app.session_state["run"]["validated"]
     assert any("Validation exceeded" in w.value for w in app.warning)
+
+
+def test_optional_timeout_keeps_initial_ranking(monkeypatch):
+    X, y = training()
+    def timeout(*args, **kwargs):
+        raise TimeoutError
+
+    monkeypatch.setattr(validation, "repeat_scores", timeout)
+    result = adaptive.review(X, y, [], None, CLOSE)
+    np.testing.assert_array_equal(result.scores, validation.conservative(CLOSE))
+    assert not result.finalists and "timed out" in result.reason
+
+
+def test_five_fold_option_reports_four_training_groups():
+    X, y = training()
+    extra, reason = adaptive.extra_scores(X, y, [], pd.Series(np.arange(60) % 4))
+    assert extra is None and "initial conservative ranking" in reason
