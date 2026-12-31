@@ -36,3 +36,15 @@ Changing the time reference reuses the measured results. A 3-second fit against 
 ## Research views
 
 **Recommenders** compares saved methods, tuning diagnostics and learning curves. Teal identifies the fast ranker. **Datasets** shows individual held-out predictions. **Algorithms** counts measured wins, fit times and first choices on complete tasks. Each tied winner receives credit. Its failure list also includes incomplete tasks.
+
+### Experimental recheck
+
+Under **Advanced settings**, enable **Recheck close rankings** to spend more time on uncertain decisions. A unanimous training winner more than 0.005 macro-F1 above the runner-up keeps its original ranking. Otherwise the top two, all individual repeat winners and any candidate within 0.005 of the leader receive one more five-fold check with seed 211. It uses up to twice the original sample budget, at most 10,000 rows. The original matrix size guard still applies. If a safe five-fold split is infeasible, the app keeps the original result. Each finalist adds five classifier fits.
+
+Finalists rank first. Their score averages the new check and the mean of the original three training repeats with equal weight. The optional historical preference can change the first choice only within 0.005 macro-F1 and one standard error of the original paired differences. The repeats share records. Their variability measures disagreement, not a formal confidence interval.
+
+Historical ranks are optional. Leave them off for a dataset related to any [reference source](../data/screened_history.csv) or of uncertain origin. The method removes families that could match the training shape. This cannot recognize arbitrary derivatives. It compares training descriptors on percentile scales, averages classifier ranks within each reference family and weights each family by exp(−squared distance). It uses row, column and class counts, imbalance, numeric and missing fractions, and maximum Fisher score. Results on the [study panels](../results/adaptive/README.md) do not support making this the default.
+
+### Potential matches after missing-value handling
+
+For both assessment and training folds, a missing numeric value might be replaced by a value already present in another row. Before any imputation, group by the complete numeric fields and the categorical tokens. Within buckets containing any missing numeric value, keep the bucket together. Other buckets still distinguish all numeric inputs. Related IDs join these groups. This deliberately groups some distinct observations and can leave too few independent groups for validation. Fitted medians and any standardization still come only from each training fold. Known group identifiers and outcome proxies need separate review.

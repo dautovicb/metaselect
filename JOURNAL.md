@@ -97,3 +97,15 @@ Group potential median matches before each split. For rows matching on the compl
 ### Independent bootstrap experiment
 
 [Second design](results/adaptive/bootstrap_protocol.md) and [manifest](results/adaptive/bootstrap_panel.csv). On 20 separately sourced tasks, compare the baseline with the probability of winning on resampled groups of out-of-fold predictions. Every candidate gets the same 512 draws in each of three repeats. The method is run outside the application pending evidence. Use complete records for the stated predictors. Check the actual transformed train and test matrices for matches, with linked flock and address IDs where supplied.
+
+### Results with the safeguard
+
+[Report and per-study results](results/adaptive/README.md). Refit all 15 splits of the five studies with incomplete numeric inputs. The scaled and tree-input comparisons both fell from 637 matched test rows to zero across the 72 splits. The baseline picked 33 winners, the recheck 34 and the combined method 32. The recheck gained ten and lost nine. The paired 95% interval for its difference was −9.72 to +13.89 percentage points. Two tasks had more than 5,000 training rows, so the expanded row limit only affected four of the rechecked splits. A new confirmation panel would be needed for any benefit claim.
+
+On 20 separate complete-record studies, grouped bootstrap wins gave 24/60 versus the baseline's 29/60. Both candidates in the app stay experimental and opt-in. Left conservative validation as the default, with the new imputation safeguard for all uploads. The 75% target remains unmet. Training gaps and unstable test winners remain substantial.
+
+### Final checks
+
+The first full test run had one Streamlit timeout while model workers were active. That test passed separately without changing its timeout. After the imputation fix, all 202 tests passed together in 395.57 seconds. Ruff and the Git whitespace check passed. A separate standard-library check confirmed the raw file and decision hashes, linked training and assessment records by split hash, and recomputed exact winners, hit totals and mean losses from the recorded scores.
+
+The three local study folders and offline reproduction commands are listed in `/workspace/scratch/selector-study/README.md`. Verified the wrapper syntax and inputs for all three panels in separate Git archives. The training stages ran directly during the experiments. The combined wrapper was not run a second time end to end. The older 160-task historical classifier refits remain a separate job. After another memory interruption they resumed sequentially from 626 completed models. No results from that job entered these new comparisons.
